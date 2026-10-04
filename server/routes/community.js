@@ -1,0 +1,29 @@
+import express from "express";
+import { protect } from "../middleware/auth.js";
+import {
+  createCommunity,
+  getCommunities,
+  getCommunityById,
+  updateCommunity,
+  deleteCommunity,
+  joinCommunity,
+  leaveCommunity,
+} from "../controllers/community.js";
+
+const router = express.Router();
+
+router.use(protect);
+
+router.route("/")
+  .get(getCommunities)
+  .post(createCommunity);
+
+router.route("/:id")
+  .get(getCommunityById)
+  .put(updateCommunity)
+  .delete(deleteCommunity);
+
+router.post("/:id/join", joinCommunity);
+router.post("/:id/leave", leaveCommunity);
+
+export default router;

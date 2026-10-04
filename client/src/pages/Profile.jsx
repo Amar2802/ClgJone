@@ -1,0 +1,535 @@
+import { useState, useEffect, useRef } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { useAuth } from "@/context/AuthContext";
+import { api } from "@/services/api";
+import {
+  Loader2,
+  Bookmark,
+  BookmarkCheck,
+  UserCheck,
+  UserPlus,
+  Clock,
+  Check,
+  X,
+  ShieldCheck,
+  GraduationCap,
+  MessageCircle,
+  Edit3,
+  Settings,
+  Lock,
+  ArrowLeft,
+  Sparkles,
+  Camera,
+  Home,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
+import { StudentVerificationModal } from "@/components/StudentVerificationModal";
+
+const Profile = () => {
+  const navigate = useNavigate();
+  const { user: currentUser, updateUser } = useAuth();
+  const { toast } = useToast();
+  const [searchParams] = useSearchParams();
+  const viewId = searchParams.get("id");
+
+  const [loading, setLoading] = useState(true);
+  const [profileUser, setProfileUser] = useState(null);
+  const [completion, setCompletion] = useState(0);
+  const [showVerifyModal, setShowVerifyModal] = useState(false);
+  const isOwnProfile = !viewId || viewId === currentUser?._id;
+
+  const [connectionStatus, setConnectionStatus] = useState({ status: "none", connectionId: null });
+  const [isSaved, setIsSaved] = useState(false);
+  const [connLoading, setConnLoading] = useState(false);
+
+  const profileLoadedRef = useRef(false);
+  const lastViewIdRef = useRef(viewId);
+
+  useEffect(() => {
+    if (lastViewIdRef.current !== viewId) {
+      profileLoadedRef.current = false;
+      lastViewIdRef.current = viewId;
+    }
+
+    if (profileLoadedRef.current) return;
+    profileLoadedRef.current = true;
+
+    const fetchProfile = async () => {
+      setLoading(true);
+      try {
+        if (isOwnProfile) {
+          const res = await api.get("/api/profile");
+          setProfileUser(res.user);
+          setCompletion(res.completionPercentage);
+          updateUser(res.user);
+        } else {
+          const [userRes, connData, savedList] = await Promise.all([
+            api.get(`/api/users/${viewId}`),
+            api.get(`/api/connections/status/${viewId}`).catch(() => ({ status: "none", connectionId: null })),
+            api.get("/api/users/saved").catch(() => []),
+          ]);
+          setProfileUser(userRes);
+          setConnectionStatus(connData || { status: "none", connectionId: null });
+          setIsSaved((savedList || []).some((p) => (p._id || p) === viewId));
+
+          const calculateCompletionLocal = (u) => {
+            let score = 0;
+            if (u.profileImage) score += 10;
+            const basic = [u.name, u.age, u.gender, u.profile?.college, u.profile?.course, u.profile?.year, u.city, u.state];
+            score += Math.round((basic.filter(Boolean).length / basic.length) * 25);
+            if (u.bio) score += 5;
+            if (u.interests?.length) score += 5;
+            if (u.hobbies?.length || u.languages?.length) score += 5;
+            const prefs = [
+              u.preferences?.budgetRange, u.preferences?.preferredLocation, u.preferences?.moveInDate,
+              u.preferences?.smokingPreference, u.preferences?.drinkingPreference, u.preferences?.cleanlinessLevel,
+              u.preferences?.sleepSchedule, u.preferences?.studyHabits, u.preferences?.guestPolicy, u.preferences?.petsPreference
+            ];
+            score += Math.round((prefs.filter(Boolean).length / prefs.length) * 30);
+            if (u.socialLinks?.linkedin || u.socialLinks?.instagram || u.socialLinks?.portfolio) score += 10;
+            if (u.verificationStatus === "verified") score += 10;
+            return Math.min(score, 100);
+          };
+          setCompletion(calculateCompletionLocal(userRes));
+        }
+      } catch (err) {
+        console.error("Failed to load profile:", err);
+        toast({
+          title: "Error loading profile",
+          description: err.message || "Failed to fetch student profile",
+          variant: "destructive",
+        });
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    if (currentUser) {
+      fetchProfile();
+    }
+  }, [viewId, currentUser, isOwnProfile, toast, updateUser]);
+
+  const handleSendConnection = async () => {
+    try {
+      setConnLoading(true);
+      const res = await api.post("/api/connections/request", { recipientId: viewId });
+      setConnectionStatus({ status: "pending_sent", connectionId: res._id });
+      toast({ title: "Connection Request Sent", description: "Request is now pending." });
+    } catch (err) {
+      toast({ title: "Failed to send request", description: err.message, variant: "destructive" });
+    } finally {
+      setConnLoading(false);
+    }
+  };
+
+  const handleUpdateConnection = async (status) => {
+    try {
+      setConnLoading(true);
+      await api.patch(`/api/connections/${connectionStatus.connectionId}`, { status });
+      setConnectionStatus((prev) => ({ ...prev, status }));
+      toast({
+        title: status === "accepted" ? "Connection Accepted!" : "Connection Declined",
+      });
+    } catch (err) {
+      toast({ title: "Failed to update", description: err.message, variant: "destructive" });
+    } finally {
+      setConnLoading(false);
+    }
+  };
+
+  const handleCancelConnection = async () => {
+    try {
+      setConnLoading(true);
+      await api.delete(`/api/connections/${connectionStatus.connectionId}`);
+      setConnectionStatus({ status: "none", connectionId: null });
+      toast({ title: "Request Cancelled" });
+    } catch (err) {
+      toast({ title: "Failed to cancel", description: err.message, variant: "destructive" });
+    } finally {
+      setConnLoading(false);
+    }
+  };
+
+  const handleToggleBookmark = async () => {
+    try {
+      const res = await api.post(`/api/users/${viewId}/save`);
+      setIsSaved(res.saved);
+      toast({
+        title: res.saved ? "Profile Saved" : "Bookmark Removed",
+        description: res.saved ? "Added to your saved bookmarks." : "Removed from bookmarks.",
+      });
+    } catch (err) {
+      toast({ title: "Failed to bookmark", description: err.message, variant: "destructive" });
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 text-[#C65D3A] animate-spin" />
+      </div>
+    );
+  }
+
+  if (!profileUser) {
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] flex flex-col items-center justify-center p-6 text-center space-y-4">
+        <h1 className="font-display text-2xl font-bold text-[#26364A]">Student profile not found</h1>
+        <Button onClick={() => navigate("/dashboard")} variant="hero">
+          Return to Dashboard
+        </Button>
+      </div>
+    );
+  }
+
+  const isVerified = profileUser.verificationStatus === "verified";
+  const defaultCover = "https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=1200&auto=format&fit=crop&q=80";
+
+  return (
+    <div className="min-h-screen bg-[#FAF7F2] text-[#242424] pb-16">
+      {/* Cover Banner */}
+      <div className="relative h-64 sm:h-72 w-full overflow-hidden bg-[#F1EAE0] border-b border-[#DED7CC]">
+        <img
+          src={profileUser.coverImage || defaultCover}
+          alt="Profile cover banner"
+          className="w-full h-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent"></div>
+
+        {/* Back button */}
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          className="absolute top-5 left-5 z-10 p-2.5 bg-white/90 backdrop-blur-md hover:bg-white text-[#26364A] rounded-xl shadow-xs border border-[#DED7CC] transition-colors"
+          title="Back"
+        >
+          <ArrowLeft className="w-4 h-4" />
+        </button>
+
+        {isOwnProfile && (
+          <button
+            type="button"
+            onClick={() => navigate("/edit-profile")}
+            className="absolute bottom-4 right-4 sm:bottom-6 sm:right-6 px-4 py-2 bg-white/90 backdrop-blur-md text-[#26364A] hover:bg-white rounded-xl text-xs font-semibold shadow-xs flex items-center gap-2 border border-[#DED7CC] transition-transform active:scale-95"
+          >
+            <Camera className="w-4 h-4 text-[#C65D3A]" />
+            <span>Update Banner</span>
+          </button>
+        )}
+      </div>
+
+      {/* Main Profile Content Container */}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 -mt-20 relative z-10">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          {/* Left Column: Student Bio & Core Actions */}
+          <div className="bg-white rounded-2xl p-6 sm:p-7 border border-[#DED7CC] shadow-card flex flex-col items-center text-center">
+            {/* Avatar */}
+            <div className="relative w-28 h-28 rounded-2xl overflow-hidden border-4 border-white shadow-card bg-[#FAF7F2] shrink-0 mb-4">
+              {profileUser.profileImage ? (
+                <img
+                  src={profileUser.profileImage}
+                  alt={profileUser.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full bg-[#26364A] text-white flex items-center justify-center font-display text-3xl font-bold">
+                  {profileUser.name?.[0]?.toUpperCase() || "S"}
+                </div>
+              )}
+            </div>
+
+            {/* Name & Verification */}
+            <div className="flex items-center gap-1.5 mb-1">
+              <h1 className="font-display font-bold text-xl text-[#26364A]">{profileUser.name}</h1>
+              {isVerified && <ShieldCheck className="w-5 h-5 text-[#66856A]" title="Verified Student" />}
+            </div>
+
+            <p className="text-xs text-[#74706A] flex items-center gap-1 mb-1">
+              <GraduationCap className="w-3.5 h-3.5 text-[#C65D3A]" />
+              <span>{profileUser.profile?.college || profileUser.college || "University Student"}</span>
+            </p>
+
+            <p className="text-xs font-semibold text-[#C65D3A] mb-5">
+              {profileUser.profile?.course || "Undergraduate"} {profileUser.profile?.year ? `• ${profileUser.profile?.year}` : ""}
+            </p>
+
+            {/* Profile Completion for Own Profile */}
+            {isOwnProfile && (
+              <div className="w-full bg-[#FAF7F2] rounded-xl p-3.5 border border-[#DED7CC] text-left mb-5">
+                <div className="flex justify-between items-center mb-1.5 text-xs">
+                  <span className="font-semibold text-[#74706A]">Profile Setup</span>
+                  <span className="font-bold text-[#C65D3A]">{completion}%</span>
+                </div>
+                <div className="h-2 w-full bg-[#F1EAE0] rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-[#C65D3A] rounded-full transition-all duration-500"
+                    style={{ width: `${completion}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Core Action Buttons */}
+            <div className="w-full space-y-2.5">
+              {isOwnProfile ? (
+                <>
+                  <Button
+                    variant="hero"
+                    onClick={() => navigate("/edit-profile")}
+                    className="w-full bg-[#C65D3A] text-white hover:bg-[#A94A2D] text-xs h-10 shadow-xs"
+                  >
+                    <Edit3 className="w-3.5 h-3.5 mr-1.5" />
+                    Edit Profile Details
+                  </Button>
+
+                  {!isVerified && (
+                    <Button
+                      variant="outline"
+                      onClick={() => setShowVerifyModal(true)}
+                      className="w-full text-xs h-10 border-[#D6A84F]/40 text-[#8C6B1C] bg-[#D6A84F]/10 hover:bg-[#D6A84F]/20"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 mr-1.5 text-[#D6A84F]" />
+                      Verify Student ID
+                    </Button>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => navigate("/account-settings")}
+                      className="text-xs h-9 border-[#DED7CC] text-[#26364A] hover:bg-[#F1EAE0]"
+                    >
+                      <Settings className="w-3.5 h-3.5 mr-1" />
+                      Settings
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => navigate("/privacy-settings")}
+                      className="text-xs h-9 border-[#DED7CC] text-[#26364A] hover:bg-[#F1EAE0]"
+                    >
+                      <Lock className="w-3.5 h-3.5 mr-1" />
+                      Privacy
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-2.5 w-full">
+                  {/* Connection Button */}
+                  {connectionStatus.status === "accepted" ? (
+                    <div className="w-full h-10 bg-[#66856A]/10 text-[#66856A] border border-[#66856A]/30 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5">
+                      <UserCheck className="w-4 h-4" /> Connected Roommates
+                    </div>
+                  ) : connectionStatus.status === "pending_sent" ? (
+                    <Button
+                      variant="outline"
+                      disabled={connLoading}
+                      onClick={handleCancelConnection}
+                      className="w-full text-xs h-10 text-[#C65D3A] border-[#C65D3A]/30 hover:bg-[#C65D3A]/10"
+                    >
+                      {connLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <Clock className="w-3.5 h-3.5 mr-1" />}
+                      Request Pending (Click to Cancel)
+                    </Button>
+                  ) : connectionStatus.status === "pending_received" ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        variant="default"
+                        disabled={connLoading}
+                        onClick={() => handleUpdateConnection("accepted")}
+                        className="text-xs h-10 bg-[#66856A] text-white hover:bg-[#526B55]"
+                      >
+                        <Check className="w-3.5 h-3.5 mr-1" /> Accept
+                      </Button>
+                      <Button
+                        variant="outline"
+                        disabled={connLoading}
+                        onClick={() => handleUpdateConnection("rejected")}
+                        className="text-xs h-10 text-[#B94A48] border-[#DED7CC]"
+                      >
+                        <X className="w-3.5 h-3.5 mr-1" /> Decline
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      variant="hero"
+                      disabled={connLoading}
+                      onClick={handleSendConnection}
+                      className="w-full bg-[#C65D3A] text-white hover:bg-[#A94A2D] text-xs h-10 shadow-xs"
+                    >
+                      {connLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <UserPlus className="w-3.5 h-3.5 mr-1" />}
+                      Connect as Roommates
+                    </Button>
+                  )}
+
+                  {/* Message & Bookmark */}
+                  <div className="grid grid-cols-4 gap-2">
+                    <Button
+                      variant="secondary"
+                      onClick={() => navigate(`/chat?to=${profileUser._id}&mode=personal`)}
+                      className="col-span-3 text-xs h-10 bg-[#26364A] text-white hover:bg-[#1B2735]"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5 mr-1.5" />
+                      Message
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={handleToggleBookmark}
+                      className={`h-10 border-[#DED7CC] ${isSaved ? "text-[#C65D3A] bg-[#C65D3A]/10" : "text-[#74706A] hover:bg-[#F1EAE0]"}`}
+                      title={isSaved ? "Remove from bookmarks" : "Save bookmark"}
+                    >
+                      {isSaved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Bio, Academic Info, Living Habits */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* About Student */}
+            <div className="bg-white rounded-2xl p-6 sm:p-7 border border-[#DED7CC] shadow-card space-y-4">
+              <h2 className="font-display font-bold text-lg text-[#26364A] flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#C65D3A]" />
+                About Me
+              </h2>
+              <p className="text-sm text-[#74706A] leading-relaxed whitespace-pre-line">
+                {profileUser.bio || "No student bio added yet."}
+              </p>
+
+              {/* Interests & Hobbies */}
+              {(profileUser.interests?.length > 0 || profileUser.hobbies?.length > 0) && (
+                <div className="pt-4 border-t border-[#DED7CC]/60 space-y-3">
+                  {profileUser.interests?.length > 0 && (
+                    <div>
+                      <span className="text-[11px] font-semibold text-[#74706A] uppercase tracking-wider block mb-1.5">
+                        Interests & Passions
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {profileUser.interests.map((item, idx) => (
+                          <span
+                            key={idx}
+                            className="px-2.5 py-1 bg-[#F1EAE0] text-[#26364A] rounded-lg text-xs font-medium"
+                          >
+                            {item}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {profileUser.hobbies?.length > 0 && (
+                    <div>
+                      <span className="text-[11px] font-semibold text-[#74706A] uppercase tracking-wider block mb-1.5">
+                        Hobbies
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {profileUser.hobbies.map((item, idx) => (
+                          <span
+                            key={idx}
+                            className="px-2.5 py-1 bg-[#FAF7F2] border border-[#DED7CC] text-[#74706A] rounded-lg text-xs font-medium"
+                          >
+                            {item}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Academic Information */}
+            <div className="bg-white rounded-2xl p-6 sm:p-7 border border-[#DED7CC] shadow-card space-y-4">
+              <h2 className="font-display font-bold text-lg text-[#26364A] flex items-center gap-2">
+                <GraduationCap className="w-4 h-4 text-[#C65D3A]" />
+                Campus & Academics
+              </h2>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div className="bg-[#FAF7F2] p-3.5 rounded-xl border border-[#DED7CC]">
+                  <span className="text-[#74706A] block text-[11px]">College / Campus</span>
+                  <span className="font-semibold text-sm text-[#26364A] mt-0.5 block">
+                    {profileUser.profile?.college || profileUser.college || "N/A"}
+                  </span>
+                </div>
+                <div className="bg-[#FAF7F2] p-3.5 rounded-xl border border-[#DED7CC]">
+                  <span className="text-[#74706A] block text-[11px]">Degree & Major</span>
+                  <span className="font-semibold text-sm text-[#26364A] mt-0.5 block">
+                    {profileUser.profile?.course || "N/A"}
+                  </span>
+                </div>
+                <div className="bg-[#FAF7F2] p-3.5 rounded-xl border border-[#DED7CC]">
+                  <span className="text-[#74706A] block text-[11px]">Academic Year</span>
+                  <span className="font-semibold text-sm text-[#26364A] mt-0.5 block">
+                    {profileUser.profile?.year || "N/A"}
+                  </span>
+                </div>
+                <div className="bg-[#FAF7F2] p-3.5 rounded-xl border border-[#DED7CC]">
+                  <span className="text-[#74706A] block text-[11px]">Campus Location / City</span>
+                  <span className="font-semibold text-sm text-[#26364A] mt-0.5 block">
+                    {profileUser.city ? `${profileUser.city}${profileUser.state ? `, ${profileUser.state}` : ""}` : "Campus Vicinity"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Roommate & Living Habits */}
+            <div className="bg-white rounded-2xl p-6 sm:p-7 border border-[#DED7CC] shadow-card space-y-4">
+              <h2 className="font-display font-bold text-lg text-[#26364A] flex items-center gap-2">
+                <Home className="w-4 h-4 text-[#C65D3A]" />
+                Roommate & Living Preferences
+              </h2>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#DED7CC]">
+                  <span className="text-[#74706A] block text-[11px]">Monthly Budget</span>
+                  <span className="font-semibold text-[#26364A] mt-0.5 block">
+                    {profileUser.preferences?.budgetRange || "Flexible"}
+                  </span>
+                </div>
+                <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#DED7CC]">
+                  <span className="text-[#74706A] block text-[11px]">Preferred Area</span>
+                  <span className="font-semibold text-[#26364A] mt-0.5 block">
+                    {profileUser.preferences?.preferredLocation || "Near College"}
+                  </span>
+                </div>
+                <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#DED7CC]">
+                  <span className="text-[#74706A] block text-[11px]">Sleep Schedule</span>
+                  <span className="font-semibold text-[#26364A] mt-0.5 block">
+                    {profileUser.preferences?.sleepSchedule || "Flexible"}
+                  </span>
+                </div>
+                <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#DED7CC]">
+                  <span className="text-[#74706A] block text-[11px]">Cleanliness Routine</span>
+                  <span className="font-semibold text-[#26364A] mt-0.5 block">
+                    {profileUser.preferences?.cleanlinessLevel || "Moderate"}
+                  </span>
+                </div>
+                <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#DED7CC]">
+                  <span className="text-[#74706A] block text-[11px]">Study Habits</span>
+                  <span className="font-semibold text-[#26364A] mt-0.5 block">
+                    {profileUser.preferences?.studyHabits || "Silent Study / Flexible"}
+                  </span>
+                </div>
+                <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#DED7CC]">
+                  <span className="text-[#74706A] block text-[11px]">Smoking / Drinking</span>
+                  <span className="font-semibold text-[#26364A] mt-0.5 block">
+                    {profileUser.preferences?.smokingPreference || "Non-smoker"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Student Verification Modal */}
+      <StudentVerificationModal isOpen={showVerifyModal} onClose={() => setShowVerifyModal(false)} />
+    </div>
+  );
+};
+
+export default Profile;

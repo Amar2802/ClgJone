@@ -1,0 +1,460 @@
+import { useState, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/context/AuthContext";
+import { api } from "@/services/api";
+import { useToast } from "@/hooks/use-toast";
+import {
+  Users,
+  ShieldCheck,
+  MapPin,
+  Bookmark,
+  BookmarkCheck,
+  Loader2,
+  Home,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { getConnectionStatus } from "@/utils/utils";
+import ConnectionActions from "@/components/ConnectionActions";
+
+const budgetOptions = [
+  { label: "All Budgets", value: "all" },
+  { label: "Under ₹6,000", value: "under_6k" },
+  { label: "₹6,000 - ₹10,000", value: "6k_10k" },
+  { label: "₹10,000 - ₹15,000", value: "10k_15k" },
+  { label: "₹15,000+", value: "above_15k" },
+];
+
+const sleepOptions = ["All", "Early Bird", "Night Owl", "Flexible"];
+const cleanlinessOptions = ["All", "Clean & Tidy", "Moderate", "Relaxed"];
+
+const calcCompatibility = (me, other) => {
+  if (!me) return 70;
+  let points = 0;
+  let totalPoints = 0;
+
+  // Key roommate metrics
+  const criteria = [
+    { key: "sleepSchedule", weight: 2 },
+    { key: "cleanlinessLevel", weight: 2 },
+    { key: "studyHabits", weight: 1.5 },
+    { key: "smokingPreference", weight: 2 },
+    { key: "drinkingPreference", weight: 1 },
+    { key: "guestPolicy", weight: 1.5 },
+    { key: "petsPreference", weight: 1 },
+    { key: "budgetRange", weight: 2 },
+  ];
+
+  for (const item of criteria) {
+    totalPoints += item.weight;
+    const myVal = (me.preferences?.[item.key] || me.profile?.[item.key] || "").toString().toLowerCase();
+    const otherVal = (other.preferences?.[item.key] || other.profile?.[item.key] || "").toString().toLowerCase();
+
+    if (myVal && otherVal) {
+      if (myVal === otherVal) {
+        points += item.weight;
+      } else if (
+        (myVal.includes("moderate") && otherVal.includes("clean")) ||
+        (myVal.includes("flexible") || otherVal.includes("flexible"))
+      ) {
+        points += item.weight * 0.6;
+      }
+    } else {
+      points += item.weight * 0.5; // neutral baseline if unstated
+    }
+  }
+
+  // College affinity bonus
+  totalPoints += 2;
+  const myCollege = (me.profile?.college || me.college || "").toLowerCase();
+  const otherCollege = (other.profile?.college || other.college || "").toLowerCase();
+  if (myCollege && otherCollege && myCollege === otherCollege) {
+    points += 2;
+  } else {
+    points += 1;
+  }
+
+  return Math.min(99, Math.max(55, Math.round((points / totalPoints) * 100)));
+};
+
+const Roommates = () => {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { toast } = useToast();
+
+  const [loading, setLoading] = useState(true);
+  const [candidates, setCandidates] = useState([]);
+  const [connections, setConnections] = useState({ accepted: [], pendingIncoming: [], pendingOutgoing: [] });
+  const [savedIds, setSavedIds] = useState([]);
+  const [actionLoadingId, setActionLoadingId] = useState(null);
+
+  // Filters
+  const [searchArea, setSearchArea] = useState("");
+  const [selectedBudget, setSelectedBudget] = useState("all");
+  const [selectedSleep, setSelectedSleep] = useState("All");
+  const [selectedCleanliness, setSelectedCleanliness] = useState("All");
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        setLoading(true);
+        const [usersRes, connRes, savedRes] = await Promise.all([
+          api.get("/api/users").catch(() => []),
+          api.get("/api/connections").catch(() => ({ accepted: [], pendingIncoming: [], pendingOutgoing: [] })),
+          api.get("/api/users/saved").catch(() => []),
+        ]);
+
+        setCandidates(usersRes || []);
+        setConnections(connRes || { accepted: [], pendingIncoming: [], pendingOutgoing: [] });
+        setSavedIds((savedRes || []).map((p) => (typeof p === "object" ? p._id : p)));
+      } catch (err) {
+        console.error("Failed to load roommate data:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchData();
+  }, [user]);
+
+  // Compatibility ranking and filtering
+  const processedRoommates = useMemo(() => {
+    return candidates
+      .filter((c) => c._id !== user?._id)
+      .map((c) => {
+        const compatibility = calcCompatibility(user, c);
+        const budget = c.preferences?.budgetRange || "Flexible";
+        const sleep = c.preferences?.sleepSchedule || c.profile?.sleep_schedule || "Flexible";
+        const cleanliness = c.preferences?.cleanlinessLevel || c.profile?.cleanliness || "Moderate";
+        const location = c.preferences?.preferredLocation || c.city || "Near Campus";
+        const moveIn = c.preferences?.moveInDate || "Immediate";
+
+        return {
+          ...c,
+          compatibility,
+          budget,
+          sleep,
+          cleanliness,
+          location,
+          moveIn,
+          college: c.profile?.college || c.college || "University Student",
+          course: c.profile?.course || c.course || "Undergraduate",
+          year: c.profile?.year || c.year || "",
+        };
+      })
+      .filter((c) => {
+        if (searchArea) {
+          const q = searchArea.toLowerCase().trim();
+          const matchLoc = c.location.toLowerCase().includes(q);
+          const matchName = c.name?.toLowerCase().includes(q);
+          const matchCol = c.college.toLowerCase().includes(q);
+          if (!matchLoc && !matchName && !matchCol) return false;
+        }
+
+        if (selectedBudget !== "all") {
+          const b = c.budget.toLowerCase();
+          if (selectedBudget === "under_6k" && !b.includes("6") && !b.includes("5") && !b.includes("under")) return false;
+          if (selectedBudget === "6k_10k" && !b.includes("8") && !b.includes("10") && !b.includes("6")) return false;
+          if (selectedBudget === "10k_15k" && !b.includes("12") && !b.includes("15") && !b.includes("10")) return false;
+          if (selectedBudget === "above_15k" && !b.includes("15") && !b.includes("20") && !b.includes("+")) return false;
+        }
+
+        if (selectedSleep !== "All") {
+          if (!c.sleep.toLowerCase().includes(selectedSleep.toLowerCase())) return false;
+        }
+
+        if (selectedCleanliness !== "All") {
+          if (!c.cleanliness.toLowerCase().includes(selectedCleanliness.toLowerCase())) return false;
+        }
+
+        return true;
+      })
+      .sort((a, b) => b.compatibility - a.compatibility);
+  }, [candidates, user, searchArea, selectedBudget, selectedSleep, selectedCleanliness]);
+
+  const handleSendConnection = async (targetUserId) => {
+    try {
+      setActionLoadingId(targetUserId);
+      const res = await api.post("/api/connections/request", { recipientId: targetUserId });
+      setConnections((prev) => ({
+        ...prev,
+        pendingOutgoing: [...(prev.pendingOutgoing || []), res],
+      }));
+      toast({ title: "Connection Request Sent", description: "Waiting for student to accept." });
+    } catch (err) {
+      toast({ title: "Failed to send request", description: err.message, variant: "destructive" });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleUpdateConnection = async (connId, status) => {
+    try {
+      setActionLoadingId(connId);
+      await api.patch(`/api/connections/${connId}`, { status });
+      const refreshed = await api.get("/api/connections");
+      setConnections(refreshed);
+      toast({ title: status === "accepted" ? "Roommate Connection Accepted!" : "Request Declined" });
+    } catch (err) {
+      toast({ title: "Action failed", description: err.message, variant: "destructive" });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleRemoveConnection = async (connId) => {
+    try {
+      setActionLoadingId(connId);
+      await api.delete(`/api/connections/${connId}`);
+      const refreshed = await api.get("/api/connections");
+      setConnections(refreshed);
+      toast({ title: "Connection Request Cancelled" });
+    } catch (err) {
+      toast({ title: "Failed to remove", description: err.message, variant: "destructive" });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleToggleBookmark = async (targetUserId) => {
+    try {
+      const res = await api.post(`/api/users/${targetUserId}/save`);
+      setSavedIds((res.savedProfiles || []).map((p) => (typeof p === "object" ? p._id : p)));
+      toast({
+        title: res.saved ? "Roommate Saved" : "Bookmark Removed",
+        description: res.saved ? "Added to your saved roommates list." : "Removed from saved roommates.",
+      });
+    } catch (err) {
+      toast({ title: "Bookmark failed", description: err.message, variant: "destructive" });
+    }
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      {/* Top Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#DED7CC] pb-6">
+        <div>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F1EAE0] text-xs font-semibold text-[#26364A] mb-2">
+            <Users className="w-3.5 h-3.5 text-[#C65D3A]" />
+            <span>Roommate Compatibility Engine</span>
+          </div>
+          <h1 className="font-display text-3xl font-bold text-[#26364A]">Find a Compatible Roommate</h1>
+          <p className="text-sm text-[#74706A] mt-1">
+            Compare living habits, budget ranges, and study routines to find a flatmate you'll actually enjoy living with.
+          </p>
+        </div>
+
+        {/* My Preference Pill */}
+        <div className="bg-white border border-[#DED7CC] rounded-2xl p-3 flex items-center gap-3 shadow-card">
+          <div className="w-9 h-9 rounded-xl bg-[#FAF7F2] border border-[#DED7CC] flex items-center justify-center text-[#C65D3A]">
+            <Home className="w-4 h-4" />
+          </div>
+          <div className="text-xs">
+            <span className="text-[#74706A] block">My Roommate Preferences</span>
+            <span className="font-semibold text-[#26364A]">
+              {user?.preferences?.budgetRange || "Preferences incomplete"}
+            </span>
+          </div>
+          <button
+            onClick={() => navigate("/profile-setup")}
+            className="text-xs font-semibold text-[#C65D3A] hover:underline ml-2"
+          >
+            Edit
+          </button>
+        </div>
+      </div>
+
+      {/* Filter Controls */}
+      <div className="bg-white rounded-2xl border border-[#DED7CC] p-4 sm:p-5 shadow-card space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          {/* Location / Area Search */}
+          <div className="relative">
+            <MapPin className="w-4 h-4 text-[#74706A] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchArea}
+              onChange={(e) => setSearchArea(e.target.value)}
+              placeholder="Filter by area or college..."
+              className="w-full pl-10 pr-4 py-2.5 bg-[#FAF7F2] border border-[#DED7CC] rounded-xl text-xs text-[#242424] placeholder-[#74706A] focus:outline-none focus:ring-2 focus:ring-[#C65D3A]"
+            />
+          </div>
+
+          {/* Budget filter */}
+          <div>
+            <select
+              value={selectedBudget}
+              onChange={(e) => setSelectedBudget(e.target.value)}
+              className="w-full px-3 py-2.5 bg-[#FAF7F2] border border-[#DED7CC] rounded-xl text-xs text-[#242424] focus:outline-none focus:ring-2 focus:ring-[#C65D3A]"
+            >
+              {budgetOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Sleep Schedule filter */}
+          <div>
+            <select
+              value={selectedSleep}
+              onChange={(e) => setSelectedSleep(e.target.value)}
+              className="w-full px-3 py-2.5 bg-[#FAF7F2] border border-[#DED7CC] rounded-xl text-xs text-[#242424] focus:outline-none focus:ring-2 focus:ring-[#C65D3A]"
+            >
+              <option value="All">All Sleep Habits</option>
+              {sleepOptions.filter((x) => x !== "All").map((opt) => (
+                <option key={opt} value={opt}>{opt}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Cleanliness filter */}
+          <div>
+            <select
+              value={selectedCleanliness}
+              onChange={(e) => setSelectedCleanliness(e.target.value)}
+              className="w-full px-3 py-2.5 bg-[#FAF7F2] border border-[#DED7CC] rounded-xl text-xs text-[#242424] focus:outline-none focus:ring-2 focus:ring-[#C65D3A]"
+            >
+              <option value="All">All Cleanliness Levels</option>
+              {cleanlinessOptions.filter((x) => x !== "All").map((opt) => (
+                <option key={opt} value={opt}>{opt}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Roommates Grid */}
+      {loading ? (
+        <div className="py-24 text-center space-y-3">
+          <Loader2 className="w-8 h-8 text-[#C65D3A] animate-spin mx-auto" />
+          <p className="text-sm font-medium text-[#74706A]">Analyzing roommate compatibility scores...</p>
+        </div>
+      ) : processedRoommates.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-[#DED7CC] p-12 text-center space-y-3 max-w-lg mx-auto">
+          <Users className="w-12 h-12 text-[#74706A]/40 mx-auto" />
+          <h3 className="font-display font-bold text-lg text-[#26364A]">No roommate matches found</h3>
+          <p className="text-sm text-[#74706A]">
+            Try loosening your preferred location or sleep habit filters to discover more students.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setSearchArea("");
+              setSelectedSleep("All");
+              setSelectedCleanliness("All");
+            }}
+          >
+            Clear Filters
+          </Button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {processedRoommates.map((student) => {
+            const conn = getConnectionStatus(connections, student._id);
+            const isSaved = savedIds.includes(student._id);
+            const isVerified = student.verificationStatus === "verified";
+            const isLoadingAction = actionLoadingId === student._id || actionLoadingId === conn.id;
+
+            return (
+              <div
+                key={student._id}
+                className="bg-white rounded-2xl border border-[#DED7CC] p-5 shadow-card hover:border-[#C65D3A]/40 transition-all duration-150 flex flex-col justify-between"
+              >
+                <div className="space-y-4">
+                  {/* Top Bar: Compatibility Callout & Bookmark */}
+                  <div className="flex items-center justify-between pb-3 border-b border-[#DED7CC]/60">
+                    <div className="flex items-center gap-2">
+                      <span className="font-display font-bold text-base text-[#26364A]">
+                        {student.compatibility}% compatible
+                      </span>
+                      {student.compatibility >= 88 && (
+                        <span className="w-2 h-2 rounded-full bg-[#D6A84F]" title="High Compatibility"></span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleBookmark(student._id)}
+                      className={`p-1.5 rounded-lg transition-colors ${
+                        isSaved ? "text-[#C65D3A] bg-[#C65D3A]/10" : "text-[#74706A] hover:bg-[#F1EAE0]"
+                      }`}
+                      title={isSaved ? "Remove from saved" : "Save roommate"}
+                    >
+                      {isSaved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+                    </button>
+                  </div>
+
+                  {/* Student Identity */}
+                  <div
+                    onClick={() => navigate(`/profile?id=${student._id}`)}
+                    className="flex items-start gap-3.5 cursor-pointer group"
+                  >
+                    {student.profileImage ? (
+                      <img
+                        src={student.profileImage}
+                        alt={student.name}
+                        className="w-14 h-14 rounded-2xl object-cover border border-[#DED7CC] shrink-0"
+                      />
+                    ) : (
+                      <div className="w-14 h-14 rounded-2xl bg-[#26364A] text-white font-bold text-base flex items-center justify-center shrink-0">
+                        {student.name?.[0]?.toUpperCase() || "S"}
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="font-display font-bold text-base text-[#26364A] group-hover:text-[#C65D3A] transition-colors truncate">
+                          {student.name}
+                        </h3>
+                        {isVerified && <ShieldCheck className="w-4 h-4 text-[#66856A]" />}
+                      </div>
+                      <p className="text-xs text-[#74706A] truncate mt-0.5">{student.college}</p>
+                      <p className="text-[11px] font-medium text-[#C65D3A] truncate mt-0.5">
+                        {student.course} {student.year ? `• ${student.year}` : ""}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Roommate Details Matrix */}
+                  <div className="bg-[#FAF7F2] rounded-xl p-3 border border-[#DED7CC] grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <span className="text-[#74706A] text-[11px] block">Budget Range</span>
+                      <span className="font-semibold text-[#26364A] truncate block">{student.budget}</span>
+                    </div>
+                    <div>
+                      <span className="text-[#74706A] text-[11px] block">Preferred Area</span>
+                      <span className="font-semibold text-[#26364A] truncate block">{student.location}</span>
+                    </div>
+                    <div>
+                      <span className="text-[#74706A] text-[11px] block">Sleep Routine</span>
+                      <span className="font-medium text-[#242424] truncate block">{student.sleep}</span>
+                    </div>
+                    <div>
+                      <span className="text-[#74706A] text-[11px] block">Cleanliness</span>
+                      <span className="font-medium text-[#242424] truncate block">{student.cleanliness}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bottom Actions */}
+                <ConnectionActions
+                  conn={conn}
+                  studentId={student._id}
+                  isLoadingAction={isLoadingAction}
+                  onSend={handleSendConnection}
+                  onUpdate={handleUpdateConnection}
+                  onRemove={handleRemoveConnection}
+                  onChat={() => navigate(`/chat?to=${student._id}&mode=personal`)}
+                  connectedLabel="Connected Roommate"
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default Roommates;

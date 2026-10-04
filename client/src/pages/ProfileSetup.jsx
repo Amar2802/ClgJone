@@ -1,0 +1,363 @@
+import { useState, useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useNavigate } from "react-router-dom";
+import { ArrowRight, ArrowLeft, Check, GraduationCap, Moon, Droplets, BookOpen, Wine } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/context/AuthContext";
+import { api } from "@/services/api";
+
+const steps = ["Basic Info", "Preferences", "Lifestyle"];
+
+const preferences = [
+  {
+    label: "Sleep Schedule",
+    field: "sleep_schedule",
+    icon: Moon,
+    options: ["Early Bird", "Night Owl", "Flexible"],
+  },
+  {
+    label: "Cleanliness",
+    field: "cleanliness",
+    icon: Droplets,
+    options: ["Very Clean", "Moderate", "Relaxed"],
+  },
+  {
+    label: "Study Habits",
+    field: "study_habits",
+    icon: BookOpen,
+    options: ["Library Lover", "Room Studier", "Cafe Goer"],
+  },
+  {
+    label: "Smoking/Drinking",
+    field: "smoking_drinking",
+    icon: Wine,
+    options: ["Neither", "Social Only", "Regular"],
+  },
+];
+
+const ProfileSetup = () => {
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const { user, updateUser, loading: authLoading } = useAuth();
+  const [step, setStep] = useState(0);
+  const [info, setInfo] = useState({
+    userType: "Student",
+    gender: "",
+    college: "",
+    course: "",
+    year: "",
+    targetCity: "",
+    coachingOrCompany: "",
+    flatType: "",
+  });
+  const [prefs, setPrefs] = useState({});
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!authLoading && !user) navigate("/login");
+  }, [user, authLoading, navigate]);
+
+  useEffect(() => {
+    if (user) {
+      setInfo({
+        userType: user.userType || "Student",
+        gender: user.gender || "",
+        college: user.profile?.college || "",
+        course: user.profile?.course || "",
+        year: user.profile?.year || "",
+        targetCity: user.profile?.targetCity || "",
+        coachingOrCompany: user.profile?.coachingOrCompany || "",
+        flatType: user.profile?.flatType || "",
+      });
+      setPrefs({
+        sleep_schedule: user.profile?.sleep_schedule || "",
+        cleanliness: user.profile?.cleanliness || "",
+        study_habits: user.profile?.study_habits || "",
+        smoking_drinking: user.profile?.smoking_drinking || "",
+      });
+    }
+  }, [user]);
+
+  const selectPref = (field, option) => {
+    setPrefs(p => ({
+      ...p,
+      [field]: option,
+    }));
+  };
+
+  const next = async () => {
+    if (step === 0 && info.userType === "Student" && (!info.college || !info.course || !info.year)) {
+      toast({
+        title: "Please fill in your college details",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (step < 2) {
+      setStep(s => s + 1);
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await api.put("/api/profile", {
+        userType: info.userType,
+        gender: info.gender,
+        college: info.college,
+        course: info.course,
+        year: info.year,
+        targetCity: info.targetCity,
+        coachingOrCompany: info.coachingOrCompany,
+        flatType: info.flatType,
+      });
+
+      const prefRes = await api.put("/api/profile/preferences", {
+        sleepSchedule: prefs.sleep_schedule || "",
+        cleanlinessLevel: prefs.cleanliness || "",
+        studyHabits: prefs.study_habits || "",
+        smokingPreference: prefs.smoking_drinking || "",
+      });
+
+      updateUser(prefRes.user);
+      toast({
+        title: "Profile complete. Welcome to ClgJone.",
+      });
+      navigate("/dashboard");
+    } catch (error) {
+      toast({
+        title: error.message || "Error saving profile",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (authLoading) return null;
+
+  return (
+    <div className="min-h-screen bg-background flex items-center justify-center p-4">
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="w-full max-w-lg"
+      >
+        <div className="flex items-center gap-2 mb-8">
+          <div className="w-8 h-8 rounded-lg overflow-hidden">
+            <img src="/Logo.png" alt="ClgJone" className="w-full h-full object-cover" />
+          </div>
+          <span className="font-display text-xl font-bold">ClgJone</span>
+        </div>
+
+        <div className="flex items-center gap-2 mb-8">
+          {steps.map((s, i) => (
+            <div key={s} className="flex items-center gap-2 flex-1">
+              <div
+                className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-colors ${
+                  i <= step
+                    ? "bg-gradient-primary text-primary-foreground"
+                    : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {i < step ? <Check className="w-4 h-4" /> : i + 1}
+              </div>
+              <span
+                className={`text-sm hidden sm:block ${
+                  i <= step ? "text-foreground font-medium" : "text-muted-foreground"
+                }`}
+              >
+                {s}
+              </span>
+              {i < steps.length - 1 && (
+                <div className={`flex-1 h-0.5 ${i < step ? "bg-primary" : "bg-muted"}`} />
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div className="bg-card rounded-2xl p-8 shadow-card">
+          <AnimatePresence mode="wait">
+            {step === 0 && (
+              <motion.div
+                key="step0"
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+                className="space-y-5"
+              >
+                <div className="flex items-center gap-3 mb-2">
+                  <GraduationCap className="w-6 h-6 text-primary" />
+                  <h2 className="font-display text-2xl font-bold">Tell us about yourself</h2>
+                </div>
+                <div>
+                  <Label>I am a...</Label>
+                  <div className="flex flex-wrap gap-2 mt-1.5">
+                    {[
+                      { id: "Student", label: "Student (Default)" },
+                      { id: "Aspirant", label: "Aspirant / Prepper" },
+                      { id: "Working Professional", label: "Working Professional" },
+                      { id: "Relocating", label: "Relocating / Job Seeker" },
+                    ].map((type) => (
+                      <button
+                        key={type.id}
+                        type="button"
+                        onClick={() => setInfo(f => ({ ...f, userType: type.id }))}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
+                          info.userType === type.id
+                            ? "bg-primary text-primary-foreground shadow-sm"
+                            : "bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest border border-outline-variant/15"
+                        }`}
+                      >
+                        {type.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <Label>Gender</Label>
+                  <div className="flex flex-wrap gap-2 mt-1.5">
+                    {["Male", "Female", "Non-binary", "Prefer not to say"].map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => setInfo(f => ({ ...f, gender: g }))}
+                        className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+                          info.gender === g
+                            ? "bg-primary text-primary-foreground shadow-sm"
+                            : "bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest border border-outline-variant/15"
+                        }`}
+                      >
+                        {g}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <Label>College / University</Label>
+                  <Input
+                    className="mt-1"
+                    placeholder="e.g. MIT / Stanford"
+                    value={info.college}
+                    onChange={e => setInfo(f => ({ ...f, college: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <Label>Course / Major</Label>
+                  <Input
+                    className="mt-1"
+                    placeholder="e.g. Computer Science"
+                    value={info.course}
+                    onChange={e => setInfo(f => ({ ...f, course: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <Label>Year of Study</Label>
+                  <select
+                    className="mt-1.5 h-10 px-3 rounded-xl border border-input bg-background text-foreground text-sm w-full font-medium"
+                    value={info.year}
+                    onChange={e => setInfo(f => ({ ...f, year: e.target.value }))}
+                  >
+                    <option value="">Select Year</option>
+                    <option value="Freshman / 1st Year">Freshman / 1st Year</option>
+                    <option value="Sophomore / 2nd Year">Sophomore / 2nd Year</option>
+                    <option value="Junior / 3rd Year">Junior / 3rd Year</option>
+                    <option value="Senior / 4th Year">Senior / 4th Year</option>
+                    <option value="Graduate / Masters">Graduate / Masters</option>
+                  </select>
+                </div>
+              </motion.div>
+            )}
+
+            {step === 1 && (
+              <motion.div
+                key="step1"
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+                className="space-y-6"
+              >
+                <h2 className="font-display text-2xl font-bold">Your Preferences</h2>
+                {preferences.slice(0, 2).map(p => (
+                  <div key={p.field}>
+                    <div className="flex items-center gap-2 mb-3">
+                      <p.icon className="w-5 h-5 text-primary" />
+                      <Label className="text-base">{p.label}</Label>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {p.options.map(o => (
+                        <button
+                          key={o}
+                          type="button"
+                          onClick={() => selectPref(p.field, o)}
+                          className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${
+                            prefs[p.field] === o
+                              ? "bg-primary text-primary-foreground shadow-card"
+                              : "bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest border border-outline-variant/15"
+                          }`}
+                        >
+                          {o}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </motion.div>
+            )}
+
+            {step === 2 && (
+              <motion.div
+                key="step2"
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+                className="space-y-6"
+              >
+                <h2 className="font-display text-2xl font-bold">Lifestyle</h2>
+                {preferences.slice(2).map(p => (
+                  <div key={p.field}>
+                    <div className="flex items-center gap-2 mb-3">
+                      <p.icon className="w-5 h-5 text-primary" />
+                      <Label className="text-base">{p.label}</Label>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {p.options.map(o => (
+                        <button
+                          key={o}
+                          type="button"
+                          onClick={() => selectPref(p.field, o)}
+                          className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${
+                            prefs[p.field] === o
+                              ? "bg-primary text-primary-foreground shadow-card"
+                              : "bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest border border-outline-variant/15"
+                          }`}
+                        >
+                          {o}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <div className="flex justify-between mt-8">
+            <Button type="button" variant="ghost" onClick={() => (step > 0 ? setStep(s => s - 1) : navigate("/"))}>
+              <ArrowLeft className="w-4 h-4 mr-1" /> Back
+            </Button>
+            <Button type="button" variant="hero" onClick={next} disabled={saving}>
+              {step < 2 ? "Next" : saving ? "Saving..." : "Complete"}{" "}
+              <ArrowRight className="w-4 h-4 ml-1" />
+            </Button>
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+};
+
+export default ProfileSetup;

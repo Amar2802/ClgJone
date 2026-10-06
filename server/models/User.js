@@ -129,6 +129,10 @@ const userSchema = new mongoose.Schema(
       college: { type: String, default: "", trim: true, index: true },
       course: { type: String, default: "", trim: true },
       year: { type: String, default: "", trim: true },
+      branch: { type: String, default: "", trim: true },
+      gender: { type: String, default: "", trim: true },
+      bio: { type: String, default: "", trim: true },
+      profileImage: { type: String, default: "" },
       targetCity: { type: String, default: "", trim: true },
       flatType: { type: String, default: "", trim: true },
       coachingOrCompany: { type: String, default: "", trim: true },
@@ -141,14 +145,19 @@ const userSchema = new mongoose.Schema(
     preferences: {
       budgetRange: { type: String, default: "", trim: true },
       preferredLocation: { type: String, default: "", trim: true },
+      preferredRoomType: { type: String, default: "", trim: true },
+      preferredRoommateGender: { type: String, default: "", trim: true },
+      foodPreference: { type: String, default: "", trim: true },
       moveInDate: { type: String, default: "", trim: true },
       smokingPreference: { type: String, default: "", trim: true },
       drinkingPreference: { type: String, default: "", trim: true },
       cleanlinessLevel: { type: String, default: "", trim: true },
       sleepSchedule: { type: String, default: "", trim: true },
       studyHabits: { type: String, default: "", trim: true },
+      studyPreference: { type: String, default: "", trim: true },
       guestPolicy: { type: String, default: "", trim: true },
       petsPreference: { type: String, default: "", trim: true },
+      interests: { type: [String], default: [] },
     },
     socialLinks: {
       linkedin: { type: String, default: "", trim: true },
@@ -186,6 +195,37 @@ const userSchema = new mongoose.Schema(
 userSchema.index({ name: "text", "profile.college": "text", "profile.course": "text", bio: "text" });
 
 userSchema.pre("save", async function (next) {
+  // Synchronize top-level and nested profile attributes
+  if (this.profile) {
+    if (this.gender && !this.profile.gender) this.profile.gender = this.gender;
+    if (this.profile.gender && !this.gender) this.gender = this.profile.gender;
+    if (this.bio && !this.profile.bio) this.profile.bio = this.bio;
+    if (this.profile.bio && !this.bio) this.bio = this.profile.bio;
+    if (this.profileImage && !this.profile.profileImage) this.profile.profileImage = this.profileImage;
+    if (this.profile.profileImage && !this.profileImage) this.profileImage = this.profile.profileImage;
+  }
+
+  // Synchronize preference fields and legacy/alias fields
+  if (this.preferences) {
+    if (this.preferences.studyHabits && !this.preferences.studyPreference) {
+      this.preferences.studyPreference = this.preferences.studyHabits;
+    }
+    if (this.preferences.studyPreference && !this.preferences.studyHabits) {
+      this.preferences.studyHabits = this.preferences.studyPreference;
+    }
+    if (this.preferences.interests?.length && (!this.interests || !this.interests.length)) {
+      this.interests = this.preferences.interests;
+    }
+    if (this.interests?.length && (!this.preferences.interests || !this.preferences.interests.length)) {
+      this.preferences.interests = this.interests;
+    }
+    if (this.profile) {
+      if (this.preferences.sleepSchedule) this.profile.sleep_schedule = this.preferences.sleepSchedule;
+      if (this.preferences.cleanlinessLevel) this.profile.cleanliness = this.preferences.cleanlinessLevel;
+      if (this.preferences.studyHabits) this.profile.study_habits = this.preferences.studyHabits;
+    }
+  }
+
   if (!this.isModified("password")) {
     return next();
   }

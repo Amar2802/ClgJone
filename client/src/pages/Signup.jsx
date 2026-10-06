@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +13,7 @@ import { GoogleLogin } from "@react-oauth/google";
 const Signup = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { signUp } = useAuth();
+  const { user, signUp, loading: authLoading } = useAuth();
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -21,6 +21,16 @@ const Signup = () => {
     password: "",
   });
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      if (user.profileCompleted) {
+        navigate("/dashboard", { replace: true });
+      } else {
+        navigate("/profile-setup", { replace: true });
+      }
+    }
+  }, [user, authLoading, navigate]);
 
   const update = (field, value) =>
     setForm((f) => ({

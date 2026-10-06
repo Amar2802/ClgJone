@@ -1,5 +1,6 @@
 import User from "../models/User.js";
 import logger from "../utils/logger.js";
+import { calculateCompletion } from "./profile.js";
 
 // @desc    Get current user profile
 // @route   GET /api/users/me
@@ -8,7 +9,9 @@ export const getMe = async (req, res, next) => {
   try {
     const user = await User.findById(req.user._id).select("-password");
     if (user) {
-      res.json(user);
+      const userObj = typeof user.toObject === "function" ? user.toObject() : { ...user };
+      userObj.completionPercentage = calculateCompletion(user);
+      res.json(userObj);
     } else {
       res.status(404);
       throw new Error("User not found");

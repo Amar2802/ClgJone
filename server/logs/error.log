@@ -499,3 +499,227 @@ Stack: Error: You cannot send a connection request to yourself
 Stack: Error: Invalid verification code
     at resetPassword (E:\CZ\College Zone\server\controllers\auth.js:225:13)
     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-06 09:59:16:5916] [ERROR]: 400 - You cannot send a connection request to yourself - POST /api/connections/request - IP: ::ffff:127.0.0.1 
+Stack: Error: You cannot send a connection request to yourself
+    at sendConnectionRequest (E:\CZ\College Zone\server\controllers\connections.js:80:13)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:149:13)
+    at Route.dispatch (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:119:3)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:284:15
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:23:14)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-06 09:59:18:5918] [ERROR]: 400 - Invalid verification code - POST /api/auth/reset-password - IP: ::ffff:127.0.0.1 
+Stack: Error: Invalid verification code
+    at resetPassword (E:\CZ\College Zone\server\controllers\auth.js:225:13)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-06 10:04:08:48] [ERROR]: 400 - You cannot send a connection request to yourself - POST /api/connections/request - IP: ::ffff:127.0.0.1 
+Stack: Error: You cannot send a connection request to yourself
+    at sendConnectionRequest (E:\CZ\College Zone\server\controllers\connections.js:80:13)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:149:13)
+    at Route.dispatch (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:119:3)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:284:15
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:23:14)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-06 10:04:09:49] [ERROR]: 400 - Invalid verification code - POST /api/auth/reset-password - IP: ::ffff:127.0.0.1 
+Stack: Error: Invalid verification code
+    at resetPassword (E:\CZ\College Zone\server\controllers\auth.js:240:13)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-06 10:10:38:1038] [ERROR]: 404 - Not Found - /api/hello - GET /api/hello - IP: ::1 
+Stack: Error: Not Found - /api/hello
+    at notFound (file:///E:/CZ/College%20Zone/server/middleware/errorHandler.js:5:17)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at jsonParser (E:\CZ\College Zone\server\node_modules\body-parser\lib\types\json.js:113:7)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+[2026-10-06 10:10:38:1038] [ERROR]: 404 - Not Found - /favicon.ico - GET /favicon.ico - IP: ::1 
+Stack: Error: Not Found - /favicon.ico
+    at notFound (file:///E:/CZ/College%20Zone/server/middleware/errorHandler.js:5:17)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at jsonParser (E:\CZ\College Zone\server\node_modules\body-parser\lib\types\json.js:113:7)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+[2026-10-06 10:15:37:1537] [ERROR]: 404 - Not Found - /api/hello - GET /api/hello - IP: ::1 
+Stack: Error: Not Found - /api/hello
+    at notFound (file:///E:/CZ/College%20Zone/server/middleware/errorHandler.js:5:17)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at jsonParser (E:\CZ\College Zone\server\node_modules\body-parser\lib\types\json.js:113:7)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+[2026-10-06 10:22:27:2227] [ERROR]: 404 - Not Found - /api/hello - GET /api/hello - IP: ::1 
+Stack: Error: Not Found - /api/hello
+    at notFound (file:///E:/CZ/College%20Zone/server/middleware/errorHandler.js:5:17)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at jsonParser (E:\CZ\College Zone\server\node_modules\body-parser\lib\types\json.js:113:7)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+[2026-10-06 10:25:18:2518] [ERROR]: 401 - Not authorized, no token provided - GET /api/users/profile - IP: ::ffff:127.0.0.1 
+Stack: Error: Not authorized, no token provided
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:33:17)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at router.handle (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:175:3)
+    at router (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:47:12)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:860:9
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:825:5
+[2026-10-06 10:25:18:2518] [ERROR]: Token verification failed: User.findById(...).select is not a function
+[2026-10-06 10:25:18:2518] [ERROR]: 401 - Not authorized, token verification failed - PUT /api/users/profile - IP: ::ffff:127.0.0.1 
+Stack: Error: Not authorized, token verification failed
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:27:19)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at router.handle (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:175:3)
+    at router (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:47:12)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:970:7
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:825:5
+[2026-10-06 10:25:18:2518] [ERROR]: Token verification failed: Cannot read properties of undefined (reading 'select')
+[2026-10-06 10:25:18:2518] [ERROR]: 401 - Not authorized, token verification failed - PUT /api/users/profile - IP: ::ffff:127.0.0.1 
+Stack: Error: Not authorized, token verification failed
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:27:19)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at router.handle (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:175:3)
+    at router (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:47:12)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:970:7
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:825:5
+[2026-10-06 10:25:18:2518] [ERROR]: Token verification failed: User.findById(...).select is not a function
+[2026-10-06 10:25:18:2518] [ERROR]: 401 - Not authorized, token verification failed - PUT /api/profile/preferences - IP: ::ffff:127.0.0.1 
+Stack: Error: Not authorized, token verification failed
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:27:19)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at router.handle (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:175:3)
+    at router (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:47:12)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:970:7
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:825:5
+[2026-10-06 10:25:18:2518] [ERROR]: Token verification failed: User.findById(...).select is not a function
+[2026-10-06 10:25:18:2518] [ERROR]: 401 - Not authorized, token verification failed - PUT /api/users/profile - IP: ::ffff:127.0.0.1 
+Stack: Error: Not authorized, token verification failed
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:27:19)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at router.handle (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:175:3)
+    at router (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:47:12)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:970:7
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:825:5
+[2026-10-06 10:25:20:2520] [ERROR]: 400 - You cannot send a connection request to yourself - POST /api/connections/request - IP: ::ffff:127.0.0.1 
+Stack: Error: You cannot send a connection request to yourself
+    at sendConnectionRequest (E:\CZ\College Zone\server\controllers\connections.js:80:13)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:149:13)
+    at Route.dispatch (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:119:3)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:284:15
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:23:14)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-06 10:25:26:2526] [ERROR]: 400 - Invalid verification code - POST /api/auth/reset-password - IP: ::ffff:127.0.0.1 
+Stack: Error: Invalid verification code
+    at resetPassword (E:\CZ\College Zone\server\controllers\auth.js:240:13)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-06 10:27:02:272] [ERROR]: 401 - Not authorized, no token provided - GET /api/users/profile - IP: ::ffff:127.0.0.1 
+Stack: Error: Not authorized, no token provided
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:33:17)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at router.handle (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:175:3)
+    at router (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:47:12)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:860:9
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:825:5
+[2026-10-06 10:27:03:273] [ERROR]: 400 - Invalid verification code - POST /api/auth/reset-password - IP: ::ffff:127.0.0.1 
+Stack: Error: Invalid verification code
+    at resetPassword (E:\CZ\College Zone\server\controllers\auth.js:240:13)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-06 10:27:06:276] [ERROR]: 400 - You cannot send a connection request to yourself - POST /api/connections/request - IP: ::ffff:127.0.0.1 
+Stack: Error: You cannot send a connection request to yourself
+    at sendConnectionRequest (E:\CZ\College Zone\server\controllers\connections.js:80:13)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:149:13)
+    at Route.dispatch (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:119:3)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:284:15
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:23:14)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)

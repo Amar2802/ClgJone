@@ -11,13 +11,28 @@ const generateToken = (id) => {
 };
 
 const formatAuthResponse = (user) => ({
+  success: true,
   _id: user._id,
+  id: user._id,
   name: user.name,
   email: user.email,
   phone: user.phone || "",
+  gender: user.gender || user.profile?.gender || "",
+  bio: user.bio || user.profile?.bio || "",
+  profileImage: user.profileImage || user.profile?.profileImage || "",
+  coverImage: user.coverImage || "",
+  city: user.city || "",
+  state: user.state || "",
+  userType: user.userType || "Student",
+  interests: user.interests || user.preferences?.interests || [],
+  hobbies: user.hobbies || [],
+  languages: user.languages || [],
+  verificationStatus: user.verificationStatus || "unverified",
   profile: user.profile || {},
   preferences: user.preferences || {},
-  profileCompleted: user.profileCompleted,
+  socialLinks: user.socialLinks || {},
+  privacySettings: user.privacySettings || {},
+  profileCompleted: Boolean(user.profileCompleted),
   token: generateToken(user._id),
 });
 

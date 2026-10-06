@@ -467,6 +467,14 @@ const Profile = () => {
                     {profileUser.profile?.year || "N/A"}
                   </span>
                 </div>
+                {profileUser.profile?.branch && (
+                  <div className="bg-[#FAF7F2] p-3.5 rounded-xl border border-[#DED7CC]">
+                    <span className="text-[#74706A] block text-[11px]">Branch / Department</span>
+                    <span className="font-semibold text-sm text-[#26364A] mt-0.5 block">
+                      {profileUser.profile.branch}
+                    </span>
+                  </div>
+                )}
                 <div className="bg-[#FAF7F2] p-3.5 rounded-xl border border-[#DED7CC]">
                   <span className="text-[#74706A] block text-[11px]">Campus Location / City</span>
                   <span className="font-semibold text-sm text-[#26364A] mt-0.5 block">
@@ -520,6 +528,30 @@ const Profile = () => {
                     {profileUser.preferences?.smokingPreference || "Non-smoker"}
                   </span>
                 </div>
+                {profileUser.preferences?.preferredRoomType && (
+                  <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#DED7CC]">
+                    <span className="text-[#74706A] block text-[11px]">Room Type</span>
+                    <span className="font-semibold text-[#26364A] mt-0.5 block">
+                      {profileUser.preferences.preferredRoomType}
+                    </span>
+                  </div>
+                )}
+                {profileUser.preferences?.preferredRoommateGender && (
+                  <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#DED7CC]">
+                    <span className="text-[#74706A] block text-[11px]">Roommate Gender</span>
+                    <span className="font-semibold text-[#26364A] mt-0.5 block">
+                      {profileUser.preferences.preferredRoommateGender}
+                    </span>
+                  </div>
+                )}
+                {profileUser.preferences?.foodPreference && (
+                  <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#DED7CC]">
+                    <span className="text-[#74706A] block text-[11px]">Diet / Food</span>
+                    <span className="font-semibold text-[#26364A] mt-0.5 block">
+                      {profileUser.preferences.foodPreference}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           </div>

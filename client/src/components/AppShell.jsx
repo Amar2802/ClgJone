@@ -17,6 +17,7 @@ import {
   Menu,
   X,
   HelpCircle,
+  Loader2,
 } from "lucide-react";
 import { StudentVerificationModal } from "@/components/StudentVerificationModal";
 import { AiAssistant } from "@/components/AiAssistant";
@@ -49,7 +50,7 @@ const isItemActive = (pathname, path) => {
 const AppShell = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, signOut } = useAuth();
+  const { user, signOut, loading: authLoading } = useAuth();
 
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [showVerifyModal, setShowVerifyModal] = useState(false);
@@ -57,6 +58,16 @@ const AppShell = () => {
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const userMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!authLoading) {
+      if (!user) {
+        navigate("/login", { replace: true });
+      } else if (!user.profileCompleted) {
+        navigate("/profile-setup", { replace: true });
+      }
+    }
+  }, [user, authLoading, navigate]);
 
   useEffect(() => {
     if (!user) return;
@@ -81,8 +92,21 @@ const AppShell = () => {
     setMobileDrawerOpen(false);
   }, [location.pathname]);
 
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] flex flex-col items-center justify-center p-4">
+        <Loader2 className="w-8 h-8 text-[#C65D3A] animate-spin mb-3" />
+        <p className="text-sm font-medium text-[#74706A]">Loading profile...</p>
+      </div>
+    );
+  }
+
+  if (!user || !user.profileCompleted) {
+    return null;
+  }
+
   const isVerified = user?.verificationStatus === "verified";
-  const firstName = user?.name?.split(" ")[0] || "Amar";
+  const firstName = user?.name?.split(" ")[0] || "Student";
 
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-[#242424] flex flex-col font-sans antialiased selection:bg-[#C65D3A]/20">

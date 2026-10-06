@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, ArrowLeft, Check, GraduationCap, Moon, Droplets, BookOpen, Wine } from "lucide-react";
+import { ArrowRight, ArrowLeft, Check, GraduationCap, Moon, Droplets, BookOpen, Wine, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
@@ -57,14 +57,20 @@ const ProfileSetup = () => {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!authLoading && !user) navigate("/login");
+    if (!authLoading) {
+      if (!user) {
+        navigate("/login", { replace: true });
+      } else if (user.profileCompleted) {
+        navigate("/dashboard", { replace: true });
+      }
+    }
   }, [user, authLoading, navigate]);
 
   useEffect(() => {
     if (user) {
       setInfo({
         userType: user.userType || "Student",
-        gender: user.gender || "",
+        gender: user.gender || user.profile?.gender || "",
         college: user.profile?.college || "",
         course: user.profile?.course || "",
         year: user.profile?.year || "",
@@ -73,10 +79,10 @@ const ProfileSetup = () => {
         flatType: user.profile?.flatType || "",
       });
       setPrefs({
-        sleep_schedule: user.profile?.sleep_schedule || "",
-        cleanliness: user.profile?.cleanliness || "",
-        study_habits: user.profile?.study_habits || "",
-        smoking_drinking: user.profile?.smoking_drinking || "",
+        sleep_schedule: user.preferences?.sleepSchedule || user.profile?.sleep_schedule || "",
+        cleanliness: user.preferences?.cleanlinessLevel || user.profile?.cleanliness || "",
+        study_habits: user.preferences?.studyHabits || user.preferences?.studyPreference || user.profile?.study_habits || "",
+        smoking_drinking: user.preferences?.smokingPreference || user.profile?.smoking_drinking || "",
       });
     }
   }, [user]);
@@ -104,7 +110,7 @@ const ProfileSetup = () => {
 
     setSaving(true);
     try {
-      await api.put("/api/profile", {
+      const res = await api.put("/api/profile", {
         userType: info.userType,
         gender: info.gender,
         college: info.college,
@@ -113,20 +119,19 @@ const ProfileSetup = () => {
         targetCity: info.targetCity,
         coachingOrCompany: info.coachingOrCompany,
         flatType: info.flatType,
+        preferences: {
+          sleepSchedule: prefs.sleep_schedule || "",
+          cleanlinessLevel: prefs.cleanliness || "",
+          studyHabits: prefs.study_habits || "",
+          smokingPreference: prefs.smoking_drinking || "",
+        },
       });
 
-      const prefRes = await api.put("/api/profile/preferences", {
-        sleepSchedule: prefs.sleep_schedule || "",
-        cleanlinessLevel: prefs.cleanliness || "",
-        studyHabits: prefs.study_habits || "",
-        smokingPreference: prefs.smoking_drinking || "",
-      });
-
-      updateUser(prefRes.user);
+      updateUser(res.user);
       toast({
         title: "Profile complete. Welcome to ClgJone.",
       });
-      navigate("/dashboard");
+      navigate("/dashboard", { replace: true });
     } catch (error) {
       toast({
         title: error.message || "Error saving profile",
@@ -137,7 +142,18 @@ const ProfileSetup = () => {
     }
   };
 
-  if (authLoading) return null;
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
+        <Loader2 className="w-8 h-8 text-[#C65D3A] animate-spin mb-3" />
+        <p className="text-sm font-medium text-[#74706A]">Loading profile...</p>
+      </div>
+    );
+  }
+
+  if (user?.profileCompleted) {
+    return null;
+  }
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">

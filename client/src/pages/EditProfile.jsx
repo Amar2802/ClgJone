@@ -69,6 +69,7 @@ const EditProfile = () => {
     college: "",
     course: "",
     year: "",
+    branch: "",
     targetCity: "",
     flatType: "",
     coachingOrCompany: "",
@@ -89,6 +90,9 @@ const EditProfile = () => {
   const [prefs, setPrefs] = useState({
     budgetRange: "",
     preferredLocation: "",
+    preferredRoomType: "",
+    preferredRoommateGender: "",
+    foodPreference: "",
     moveInDate: "",
     smokingPreference: "",
     drinkingPreference: "",
@@ -124,6 +128,7 @@ const EditProfile = () => {
           college: u.profile?.college || "",
           course: u.profile?.course || "",
           year: u.profile?.year || "",
+          branch: u.profile?.branch || "",
           targetCity: u.profile?.targetCity || "",
           flatType: u.profile?.flatType || "",
           coachingOrCompany: u.profile?.coachingOrCompany || "",
@@ -142,6 +147,9 @@ const EditProfile = () => {
         setPrefs({
           budgetRange: u.preferences?.budgetRange || "",
           preferredLocation: u.preferences?.preferredLocation || "",
+          preferredRoomType: u.preferences?.preferredRoomType || "",
+          preferredRoommateGender: u.preferences?.preferredRoommateGender || "",
+          foodPreference: u.preferences?.foodPreference || "",
           moveInDate: u.preferences?.moveInDate || "",
           smokingPreference: u.preferences?.smokingPreference || "",
           drinkingPreference: u.preferences?.drinkingPreference || "",
@@ -474,6 +482,16 @@ const EditProfile = () => {
                     />
                   </div>
                   <div>
+                    <Label htmlFor="branch" className="font-title-md text-xs text-on-surface-variant">Branch / Department</Label>
+                    <Input
+                      id="branch"
+                      value={basic.branch}
+                      onChange={(e) => setBasic({ ...basic, branch: e.target.value })}
+                      placeholder="e.g. Computer Science, Mechanical"
+                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                    />
+                  </div>
+                  <div>
                     <Label htmlFor="year" className="font-title-md text-xs text-on-surface-variant">Year of Study</Label>
                     <select
                       id="year"
@@ -681,6 +699,51 @@ const EditProfile = () => {
                       placeholder="e.g. Fall 2026, Aug 1st"
                       className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
                     />
+                  </div>
+                  <div>
+                    <Label htmlFor="roomType" className="font-title-md text-xs text-on-surface-variant">Preferred Room Type</Label>
+                    <select
+                      id="roomType"
+                      value={prefs.preferredRoomType}
+                      onChange={(e) => setPrefs({ ...prefs, preferredRoomType: e.target.value })}
+                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors w-full text-sm font-medium"
+                    >
+                      <option value="">Any Room Type</option>
+                      <option value="Single Private Room">Single Private Room</option>
+                      <option value="Shared Double Room">Shared Double Room</option>
+                      <option value="Shared Triple Room">Shared Triple Room</option>
+                      <option value="Entire Apartment / Flat">Entire Apartment / Flat</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label htmlFor="roommateGender" className="font-title-md text-xs text-on-surface-variant">Roommate Gender Preference</Label>
+                    <select
+                      id="roommateGender"
+                      value={prefs.preferredRoommateGender}
+                      onChange={(e) => setPrefs({ ...prefs, preferredRoommateGender: e.target.value })}
+                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors w-full text-sm font-medium"
+                    >
+                      <option value="">No Preference / Any</option>
+                      <option value="Same Gender Only">Same Gender Only</option>
+                      <option value="Male Only">Male Only</option>
+                      <option value="Female Only">Female Only</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label htmlFor="foodPref" className="font-title-md text-xs text-on-surface-variant">Diet / Food Preference</Label>
+                    <select
+                      id="foodPref"
+                      value={prefs.foodPreference}
+                      onChange={(e) => setPrefs({ ...prefs, foodPreference: e.target.value })}
+                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors w-full text-sm font-medium"
+                    >
+                      <option value="">No Preference</option>
+                      <option value="Vegetarian Only">Vegetarian Only</option>
+                      <option value="Vegan Only">Vegan Only</option>
+                      <option value="Non-Vegetarian Friendly">Non-Vegetarian Friendly</option>
+                      <option value="Halal">Halal</option>
+                      <option value="Kosher">Kosher</option>
+                    </select>
                   </div>
                   <div>
                     <Label htmlFor="cleanliness" className="font-title-md text-xs text-on-surface-variant">Cleanliness Level</Label>

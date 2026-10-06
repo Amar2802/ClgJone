@@ -78,21 +78,25 @@ export const calculateCompletion = (user) => {
 };
 
 // Check and mark profileCompleted: true if key information is done
-const checkProfileCompletion = (user) => {
-  const completion = calculateCompletion(user);
+export const checkProfileCompletion = (user) => {
+  const isStudent = (user.userType || "Student") === "Student";
+  const college = user.profile?.college || "";
+  const course = user.profile?.course || "";
+  const year = user.profile?.year || "";
 
-  // Onboarding is complete once the student has the required profile basics
-  // and the four core roommate preference fields used in the setup flow.
-  const hasBasicInfo = !!(user.name && user.profile?.college && user.profile?.course && user.profile?.year);
-  const hasCorePreferences = !!(
-    user.preferences?.sleepSchedule &&
-    user.preferences?.cleanlinessLevel &&
-    user.preferences?.studyHabits &&
-    user.preferences?.smokingPreference
-  );
+  const hasBasicInfo = isStudent
+    ? Boolean(user.name && college && course && year)
+    : Boolean(user.name && (user.profile?.targetCity || user.city || user.profile?.coachingOrCompany));
+
+  const sleep = user.preferences?.sleepSchedule || user.profile?.sleep_schedule || "";
+  const clean = user.preferences?.cleanlinessLevel || user.profile?.cleanliness || "";
+  const study = user.preferences?.studyHabits || user.preferences?.studyPreference || user.profile?.study_habits || "";
+  const smoke = user.preferences?.smokingPreference || user.profile?.smoking_drinking || "";
+
+  const hasCorePreferences = Boolean(sleep && clean && study && smoke);
 
   const originalStatus = user.profileCompleted;
-  const onboardingComplete = hasBasicInfo && hasCorePreferences;
+  const onboardingComplete = Boolean(hasBasicInfo && hasCorePreferences);
   user.profileCompleted = onboardingComplete;
   
   if (originalStatus !== user.profileCompleted) {
@@ -114,6 +118,7 @@ export const getProfile = async (req, res, next) => {
 
     const completionPercentage = calculateCompletion(user);
     res.json({
+      success: true,
       user,
       completionPercentage,
     });
@@ -133,33 +138,96 @@ export const updateProfile = async (req, res, next) => {
       throw new Error("User not found");
     }
 
-    // Update fields
-    if (req.body.name) user.name = req.body.name;
-    if (req.body.phone !== undefined) user.phone = req.body.phone;
-    if (req.body.collegeEmail !== undefined) user.collegeEmail = req.body.collegeEmail;
-    if (req.body.collegeIdNumber !== undefined) user.collegeIdNumber = req.body.collegeIdNumber;
-    if (req.body.age !== undefined) user.age = req.body.age;
-    if (req.body.gender !== undefined) user.gender = req.body.gender;
-    if (req.body.city !== undefined) user.city = req.body.city;
-    if (req.body.state !== undefined) user.state = req.body.state;
-    if (req.body.bio !== undefined) user.bio = req.body.bio;
-    if (req.body.interests !== undefined) user.interests = req.body.interests;
-    if (req.body.hobbies !== undefined) user.hobbies = req.body.hobbies;
-    if (req.body.userType !== undefined) user.userType = req.body.userType;
+    const data = req.body;
 
-    // Update college/institution details
-    if (req.body.college !== undefined) user.profile.college = req.body.college;
-    if (req.body.course !== undefined) user.profile.course = req.body.course;
-    if (req.body.year !== undefined) user.profile.year = req.body.year;
-    if (req.body.targetCity !== undefined) user.profile.targetCity = req.body.targetCity;
-    if (req.body.flatType !== undefined) user.profile.flatType = req.body.flatType;
-    if (req.body.coachingOrCompany !== undefined) user.profile.coachingOrCompany = req.body.coachingOrCompany;
+    // Top-level basic attributes
+    if (data.name !== undefined) user.name = data.name;
+    if (data.phone !== undefined) user.phone = data.phone;
+    if (data.collegeEmail !== undefined) user.collegeEmail = data.collegeEmail;
+    if (data.collegeIdNumber !== undefined) user.collegeIdNumber = data.collegeIdNumber;
+    if (data.age !== undefined) user.age = data.age;
+    if (data.gender !== undefined) {
+      user.gender = data.gender;
+      if (user.profile) user.profile.gender = data.gender;
+    }
+    if (data.city !== undefined) user.city = data.city;
+    if (data.state !== undefined) user.state = data.state;
+    if (data.bio !== undefined) {
+      user.bio = data.bio;
+      if (user.profile) user.profile.bio = data.bio;
+    }
+    if (data.profileImage !== undefined) {
+      user.profileImage = data.profileImage;
+      if (user.profile) user.profile.profileImage = data.profileImage;
+    }
+    if (data.coverImage !== undefined) user.coverImage = data.coverImage;
+    if (data.interests !== undefined) {
+      user.interests = data.interests;
+      if (user.preferences) user.preferences.interests = data.interests;
+    }
+    if (data.hobbies !== undefined) user.hobbies = data.hobbies;
+    if (data.languages !== undefined) user.languages = data.languages;
+    if (data.userType !== undefined) user.userType = data.userType;
+
+    // College & Institution Profile attributes (flat or inside data.profile)
+    const p = data.profile || {};
+    if (data.college !== undefined || p.college !== undefined) user.profile.college = data.college !== undefined ? data.college : p.college;
+    if (data.course !== undefined || p.course !== undefined) user.profile.course = data.course !== undefined ? data.course : p.course;
+    if (data.year !== undefined || p.year !== undefined) user.profile.year = data.year !== undefined ? data.year : p.year;
+    if (data.branch !== undefined || p.branch !== undefined) user.profile.branch = data.branch !== undefined ? data.branch : p.branch;
+    if (data.targetCity !== undefined || p.targetCity !== undefined) user.profile.targetCity = data.targetCity !== undefined ? data.targetCity : p.targetCity;
+    if (data.flatType !== undefined || p.flatType !== undefined) user.profile.flatType = data.flatType !== undefined ? data.flatType : p.flatType;
+    if (data.coachingOrCompany !== undefined || p.coachingOrCompany !== undefined) user.profile.coachingOrCompany = data.coachingOrCompany !== undefined ? data.coachingOrCompany : p.coachingOrCompany;
+    if (p.gender !== undefined) {
+      user.profile.gender = p.gender;
+      user.gender = p.gender;
+    }
+    if (p.bio !== undefined) {
+      user.profile.bio = p.bio;
+      user.bio = p.bio;
+    }
+    if (p.profileImage !== undefined) {
+      user.profile.profileImage = p.profileImage;
+      user.profileImage = p.profileImage;
+    }
+
+    // Preferences attributes (if passed in data.preferences)
+    if (data.preferences) {
+      const prefs = data.preferences;
+      if (prefs.budgetRange !== undefined) user.preferences.budgetRange = prefs.budgetRange;
+      if (prefs.preferredLocation !== undefined) user.preferences.preferredLocation = prefs.preferredLocation;
+      if (prefs.preferredRoomType !== undefined) user.preferences.preferredRoomType = prefs.preferredRoomType;
+      if (prefs.preferredRoommateGender !== undefined) user.preferences.preferredRoommateGender = prefs.preferredRoommateGender;
+      if (prefs.foodPreference !== undefined) user.preferences.foodPreference = prefs.foodPreference;
+      if (prefs.moveInDate !== undefined) user.preferences.moveInDate = prefs.moveInDate;
+      if (prefs.smokingPreference !== undefined) user.preferences.smokingPreference = prefs.smokingPreference;
+      if (prefs.drinkingPreference !== undefined) user.preferences.drinkingPreference = prefs.drinkingPreference;
+      if (prefs.cleanlinessLevel !== undefined) user.preferences.cleanlinessLevel = prefs.cleanlinessLevel;
+      if (prefs.sleepSchedule !== undefined) user.preferences.sleepSchedule = prefs.sleepSchedule;
+      if (prefs.studyHabits !== undefined) user.preferences.studyHabits = prefs.studyHabits;
+      if (prefs.studyPreference !== undefined) user.preferences.studyPreference = prefs.studyPreference;
+      if (prefs.guestPolicy !== undefined) user.preferences.guestPolicy = prefs.guestPolicy;
+      if (prefs.petsPreference !== undefined) user.preferences.petsPreference = prefs.petsPreference;
+      if (prefs.interests !== undefined) {
+        user.preferences.interests = prefs.interests;
+        user.interests = prefs.interests;
+      }
+
+      if (prefs.sleepSchedule !== undefined) user.profile.sleep_schedule = prefs.sleepSchedule;
+      if (prefs.cleanlinessLevel !== undefined) user.profile.cleanliness = prefs.cleanlinessLevel;
+      if (prefs.studyHabits !== undefined || prefs.studyPreference !== undefined) {
+        user.profile.study_habits = prefs.studyHabits || prefs.studyPreference;
+      }
+      if (prefs.smokingPreference !== undefined || prefs.drinkingPreference !== undefined) {
+        user.profile.smoking_drinking = `${prefs.smokingPreference || "Neither"}/${prefs.drinkingPreference || "Neither"}`;
+      }
+    }
 
     // Update social links
-    if (req.body.socialLinks) {
-      user.socialLinks.linkedin = req.body.socialLinks.linkedin !== undefined ? req.body.socialLinks.linkedin : user.socialLinks.linkedin;
-      user.socialLinks.instagram = req.body.socialLinks.instagram !== undefined ? req.body.socialLinks.instagram : user.socialLinks.instagram;
-      user.socialLinks.portfolio = req.body.socialLinks.portfolio !== undefined ? req.body.socialLinks.portfolio : user.socialLinks.portfolio;
+    if (data.socialLinks) {
+      if (data.socialLinks.linkedin !== undefined) user.socialLinks.linkedin = data.socialLinks.linkedin;
+      if (data.socialLinks.instagram !== undefined) user.socialLinks.instagram = data.socialLinks.instagram;
+      if (data.socialLinks.portfolio !== undefined) user.socialLinks.portfolio = data.socialLinks.portfolio;
     }
 
     checkProfileCompletion(user);
@@ -167,6 +235,7 @@ export const updateProfile = async (req, res, next) => {
 
     const completionPercentage = calculateCompletion(user);
     res.json({
+      success: true,
       user,
       completionPercentage,
       message: "Profile updated successfully",
@@ -191,19 +260,29 @@ export const updatePreferences = async (req, res, next) => {
     const prefs = req.body;
     if (prefs.budgetRange !== undefined) user.preferences.budgetRange = prefs.budgetRange;
     if (prefs.preferredLocation !== undefined) user.preferences.preferredLocation = prefs.preferredLocation;
+    if (prefs.preferredRoomType !== undefined) user.preferences.preferredRoomType = prefs.preferredRoomType;
+    if (prefs.preferredRoommateGender !== undefined) user.preferences.preferredRoommateGender = prefs.preferredRoommateGender;
+    if (prefs.foodPreference !== undefined) user.preferences.foodPreference = prefs.foodPreference;
     if (prefs.moveInDate !== undefined) user.preferences.moveInDate = prefs.moveInDate;
     if (prefs.smokingPreference !== undefined) user.preferences.smokingPreference = prefs.smokingPreference;
     if (prefs.drinkingPreference !== undefined) user.preferences.drinkingPreference = prefs.drinkingPreference;
     if (prefs.cleanlinessLevel !== undefined) user.preferences.cleanlinessLevel = prefs.cleanlinessLevel;
     if (prefs.sleepSchedule !== undefined) user.preferences.sleepSchedule = prefs.sleepSchedule;
     if (prefs.studyHabits !== undefined) user.preferences.studyHabits = prefs.studyHabits;
+    if (prefs.studyPreference !== undefined) user.preferences.studyPreference = prefs.studyPreference;
     if (prefs.guestPolicy !== undefined) user.preferences.guestPolicy = prefs.guestPolicy;
     if (prefs.petsPreference !== undefined) user.preferences.petsPreference = prefs.petsPreference;
+    if (prefs.interests !== undefined) {
+      user.preferences.interests = prefs.interests;
+      user.interests = prefs.interests;
+    }
 
     // Sync sleep schedule, cleanliness, study habits, smoking/drinking back to the legacy user.profile fields for compatibility
     if (prefs.sleepSchedule !== undefined) user.profile.sleep_schedule = prefs.sleepSchedule;
     if (prefs.cleanlinessLevel !== undefined) user.profile.cleanliness = prefs.cleanlinessLevel;
-    if (prefs.studyHabits !== undefined) user.profile.study_habits = prefs.studyHabits;
+    if (prefs.studyHabits !== undefined || prefs.studyPreference !== undefined) {
+      user.profile.study_habits = prefs.studyHabits || prefs.studyPreference;
+    }
     if (prefs.smokingPreference !== undefined || prefs.drinkingPreference !== undefined) {
       const smoking = prefs.smokingPreference || "Neither";
       const drinking = prefs.drinkingPreference || "Neither";
@@ -215,6 +294,7 @@ export const updatePreferences = async (req, res, next) => {
 
     const completionPercentage = calculateCompletion(user);
     res.json({
+      success: true,
       user,
       completionPercentage,
       message: "Roommate preferences updated successfully",

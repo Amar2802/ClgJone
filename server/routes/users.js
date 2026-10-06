@@ -8,7 +8,7 @@ import {
   getSavedProfiles,
   toggleSaveProfile,
 } from "../controllers/users.js";
-import { updateProfile } from "../controllers/profile.js";
+import { updateProfile, getProfile } from "../controllers/profile.js";
 import { protect } from "../middleware/auth.js";
 import validate from "../middleware/validate.js";
 import { updateProfileSchema } from "../validators/profile.js";
@@ -18,6 +18,7 @@ const router = express.Router();
 router.use(protect); // All user routes are protected
 
 router.get("/me", getMe);
+router.get("/profile", getProfile);
 router.put("/profile", validate(updateProfileSchema), updateProfile);
 router.get("/saved", getSavedProfiles);
 router.post("/:userId/save", toggleSaveProfile);

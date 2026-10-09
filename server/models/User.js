@@ -125,6 +125,11 @@ const userSchema = new mongoose.Schema(
       trim: true,
       index: true,
     },
+    accommodationIntent: {
+      type: [String],
+      enum: ["roommate", "room"],
+      default: [],
+    },
     profile: {
       college: { type: String, default: "", trim: true, index: true },
       course: { type: String, default: "", trim: true },
@@ -195,6 +200,14 @@ const userSchema = new mongoose.Schema(
 userSchema.index({ name: "text", "profile.college": "text", "profile.course": "text", bio: "text" });
 
 userSchema.pre("save", async function (next) {
+  // Deduplicate and validate accommodationIntent values
+  if (this.accommodationIntent && Array.isArray(this.accommodationIntent)) {
+    const valid = ["roommate", "room"];
+    this.accommodationIntent = Array.from(
+      new Set(this.accommodationIntent.filter((item) => valid.includes(item)))
+    );
+  }
+
   // Synchronize top-level and nested profile attributes
   if (this.profile) {
     if (this.gender && !this.profile.gender) this.profile.gender = this.gender;

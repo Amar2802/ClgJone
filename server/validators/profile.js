@@ -24,6 +24,7 @@ export const updateProfileSchema = Joi.object({
     interests: Joi.array().items(Joi.string()).optional(),
     hobbies: Joi.array().items(Joi.string()).optional(),
     languages: Joi.array().items(Joi.string()).optional(),
+    accommodationIntent: Joi.array().items(Joi.string().valid("roommate", "room")).optional(),
     profileCompleted: Joi.boolean().optional(),
     profile: Joi.object({
       college: Joi.string().allow("").optional(),
@@ -42,6 +43,7 @@ export const updateProfileSchema = Joi.object({
       smoking_drinking: Joi.string().allow("").optional(),
     }).optional(),
     preferences: Joi.object({
+      accommodationIntent: Joi.array().items(Joi.string().valid("roommate", "room")).optional(),
       budgetRange: Joi.string().allow("").optional(),
       preferredLocation: Joi.string().allow("").optional(),
       preferredRoomType: Joi.string().allow("").optional(),
@@ -68,6 +70,7 @@ export const updateProfileSchema = Joi.object({
 
 export const updatePreferencesSchema = Joi.object({
   body: Joi.object({
+    accommodationIntent: Joi.array().items(Joi.string().valid("roommate", "room")).optional(),
     budgetRange: Joi.string().allow("").optional(),
     preferredLocation: Joi.string().allow("").optional(),
     preferredRoomType: Joi.string().allow("").optional(),

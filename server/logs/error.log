@@ -723,3 +723,71 @@ Stack: Error: You cannot send a connection request to yourself
     at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
     at protect (E:\CZ\College Zone\server\middleware\auth.js:23:14)
     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-09 10:24:03:243] [ERROR]: 401 - Not authorized, no token provided - GET /api/users/profile - IP: ::ffff:127.0.0.1 
+Stack: Error: Not authorized, no token provided
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:33:17)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at router.handle (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:175:3)
+    at router (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:47:12)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:860:9
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:825:5
+[2026-10-09 10:24:05:245] [ERROR]: 400 - You cannot send a connection request to yourself - POST /api/connections/request - IP: ::ffff:127.0.0.1 
+Stack: Error: You cannot send a connection request to yourself
+    at sendConnectionRequest (E:\CZ\College Zone\server\controllers\connections.js:80:13)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:149:13)
+    at Route.dispatch (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:119:3)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:284:15
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:23:14)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-09 10:24:08:248] [ERROR]: 400 - Invalid verification code - POST /api/auth/reset-password - IP: ::ffff:127.0.0.1 
+Stack: Error: Invalid verification code
+    at resetPassword (E:\CZ\College Zone\server\controllers\auth.js:241:13)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-09 10:25:03:253] [ERROR]: 401 - Not authorized, no token provided - GET /api/users/profile - IP: ::ffff:127.0.0.1 
+Stack: Error: Not authorized, no token provided
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:33:17)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at router.handle (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:175:3)
+    at router (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:47:12)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:860:9
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:825:5
+[2026-10-09 10:25:05:255] [ERROR]: 400 - Invalid verification code - POST /api/auth/reset-password - IP: ::ffff:127.0.0.1 
+Stack: Error: Invalid verification code
+    at resetPassword (E:\CZ\College Zone\server\controllers\auth.js:241:13)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-09 10:25:06:256] [ERROR]: 400 - You cannot send a connection request to yourself - POST /api/connections/request - IP: ::ffff:127.0.0.1 
+Stack: Error: You cannot send a connection request to yourself
+    at sendConnectionRequest (E:\CZ\College Zone\server\controllers\connections.js:80:13)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:149:13)
+    at Route.dispatch (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:119:3)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:284:15
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:23:14)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)

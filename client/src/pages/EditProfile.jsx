@@ -103,6 +103,16 @@ const EditProfile = () => {
     petsPreference: "",
   });
 
+  const [accommodationIntent, setAccommodationIntent] = useState([]);
+
+  const toggleIntent = (intentKey) => {
+    setAccommodationIntent((prev) =>
+      prev.includes(intentKey)
+        ? prev.filter((k) => k !== intentKey)
+        : [...prev, intentKey]
+    );
+  };
+
   useEffect(() => {
     if (!user) {
       navigate("/login");
@@ -134,6 +144,7 @@ const EditProfile = () => {
           coachingOrCompany: u.profile?.coachingOrCompany || "",
         });
 
+        setAccommodationIntent(u.accommodationIntent || []);
         setBio(u.bio || "");
         setInterests(u.interests || []);
         setHobbies(u.hobbies || []);
@@ -243,6 +254,7 @@ const EditProfile = () => {
         interests,
         hobbies,
         socialLinks: socials,
+        accommodationIntent,
       });
       updateUser(res.user);
       toast({ title: "Profile saved successfully!" });
@@ -262,7 +274,10 @@ const EditProfile = () => {
     if (e) e.preventDefault();
     setSaving(true);
     try {
-      const res = await api.put("/api/profile/preferences", prefs);
+      const res = await api.put("/api/profile/preferences", {
+        ...prefs,
+        accommodationIntent,
+      });
       updateUser(res.user);
       toast({ title: "Preferences saved successfully!" });
     } catch (err) {
@@ -669,6 +684,86 @@ const EditProfile = () => {
           <TabsContent value="prefs">
             <div className="bg-surface-container-lowest rounded-3xl p-8 border border-outline-variant/15 shadow-[0_4px_40px_rgba(0,0,0,0.03)] mt-6">
               <form onSubmit={handleSavePreferences} className="space-y-6">
+                {/* Accommodation Intent (Student Category) */}
+                <div className="bg-surface-container-high/40 rounded-2xl p-5 border border-outline-variant/15 space-y-3">
+                  <div>
+                    <Label className="font-title-md text-xs text-on-surface-variant font-bold uppercase tracking-wider block">
+                      Accommodation Intent
+                    </Label>
+                    <p className="text-xs text-on-surface-variant/80 mt-0.5">
+                      Select your campus housing category. You can select either or both options.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    {/* Option 1: Roommate Seeker */}
+                    <div
+                      onClick={() => toggleIntent("roommate")}
+                      className={`p-3.5 rounded-xl border transition-all flex items-start gap-3 cursor-pointer select-none ${
+                        accommodationIntent.includes("roommate")
+                          ? "border-primary bg-primary/5 ring-1 ring-primary/20 shadow-xs"
+                          : "border-outline-variant/20 bg-surface-bright hover:bg-surface-container text-on-surface"
+                      }`}
+                    >
+                      <div
+                        className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 mt-0.5 border transition-colors ${
+                          accommodationIntent.includes("roommate")
+                            ? "bg-primary border-primary text-primary-foreground"
+                            : "border-outline-variant bg-surface"
+                        }`}
+                      >
+                        {accommodationIntent.includes("roommate") && (
+                          <span className="material-symbols-outlined text-[13px]">check</span>
+                        )}
+                      </div>
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-xs text-on-surface">I need a roommate</span>
+                          <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.2 rounded-full bg-primary/10 text-primary">
+                            Roommate Seeker
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-on-surface-variant/80 leading-relaxed">
+                          Have a room/accommodation and looking for a roommate to share expenses.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Option 2: Room / Hostel Seeker */}
+                    <div
+                      onClick={() => toggleIntent("room")}
+                      className={`p-3.5 rounded-xl border transition-all flex items-start gap-3 cursor-pointer select-none ${
+                        accommodationIntent.includes("room")
+                          ? "border-primary bg-primary/5 ring-1 ring-primary/20 shadow-xs"
+                          : "border-outline-variant/20 bg-surface-bright hover:bg-surface-container text-on-surface"
+                      }`}
+                    >
+                      <div
+                        className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 mt-0.5 border transition-colors ${
+                          accommodationIntent.includes("room")
+                            ? "bg-primary border-primary text-primary-foreground"
+                            : "border-outline-variant bg-surface"
+                        }`}
+                      >
+                        {accommodationIntent.includes("room") && (
+                          <span className="material-symbols-outlined text-[13px]">check</span>
+                        )}
+                      </div>
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-xs text-on-surface">I need a room or hostel</span>
+                          <span className="text-[9px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-secondary text-secondary-foreground">
+                            Room / Hostel Seeker
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-on-surface-variant/80 leading-relaxed">
+                          Looking for accommodation such as a rented room, flat, PG, or hostel.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
                     <Label htmlFor="budget" className="font-title-md text-xs text-on-surface-variant">Monthly Budget Range</Label>

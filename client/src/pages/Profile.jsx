@@ -21,6 +21,7 @@ import {
   Sparkles,
   Camera,
   Home,
+  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -492,6 +493,26 @@ const Profile = () => {
               </h2>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#DED7CC] sm:col-span-2">
+                  <span className="text-[#74706A] block text-[11px]">Accommodation Intent</span>
+                  <div className="flex flex-wrap gap-2 mt-1.5">
+                    {profileUser.accommodationIntent?.includes("roommate") && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#26364A] text-white">
+                        <Users className="w-3.5 h-3.5 text-[#C65D3A]" />
+                        Roommate Seeker (Needs Roommate)
+                      </span>
+                    )}
+                    {profileUser.accommodationIntent?.includes("room") && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#EAE2D7] text-[#26364A]">
+                        <Home className="w-3.5 h-3.5 text-[#C65D3A]" />
+                        Room / Hostel Seeker (Needs Room / PG)
+                      </span>
+                    )}
+                    {(!profileUser.accommodationIntent || profileUser.accommodationIntent.length === 0) && (
+                      <span className="text-xs text-[#74706A] italic">Not specified</span>
+                    )}
+                  </div>
+                </div>
                 <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#DED7CC]">
                   <span className="text-[#74706A] block text-[11px]">Monthly Budget</span>
                   <span className="font-semibold text-[#26364A] mt-0.5 block">

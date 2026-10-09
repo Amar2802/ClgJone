@@ -450,6 +450,111 @@ const Dashboard = () => {
                   isProfileCompleted={user?.profileCompleted}
                 />
 
+                {/* Category-Based Accommodation Actions */}
+                <div className="bg-white rounded-2xl border border-[#DED7CC] p-5 shadow-xs space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#DED7CC]/60 pb-3">
+                    <div>
+                      <h3 className="font-display font-bold text-base text-[#26364A] flex items-center gap-2">
+                        <Home className="w-4 h-4 text-[#C65D3A]" />
+                        Accommodation Actions
+                      </h3>
+                      <p className="text-xs text-[#74706A] mt-0.5">
+                        Tailored housing actions based on your student category
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate("/edit-profile")}
+                      className="text-xs font-semibold text-[#C65D3A] hover:text-[#A94A2D] self-start sm:self-auto cursor-pointer"
+                    >
+                      Update Category →
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    {/* Category 1: Roommate Seeker */}
+                    {(user?.accommodationIntent?.includes("roommate") || (!user?.accommodationIntent?.length)) && (
+                      <div className={`p-4 rounded-xl border flex flex-col justify-between transition-colors ${
+                        user?.accommodationIntent?.includes("roommate")
+                          ? "bg-[#FAF7F2] border-[#DED7CC]"
+                          : "bg-white border-dashed border-[#DED7CC]"
+                      }`}>
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <span className="font-bold text-sm text-[#26364A] flex items-center gap-1.5">
+                              <Users className="w-4 h-4 text-[#C65D3A]" />
+                              Roommate Seeker
+                            </span>
+                            {user?.accommodationIntent?.includes("roommate") && (
+                              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#26364A] text-white">
+                                Selected
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[#74706A] leading-relaxed">
+                            You have accommodation and need a roommate to share rent and expenses.
+                          </p>
+                        </div>
+                        <div className="mt-4 pt-3 border-t border-[#DED7CC]/60 flex items-center justify-between">
+                          <span className="text-[11px] text-[#74706A]">Compatibility Matcher</span>
+                          <button
+                            type="button"
+                            onClick={() => switchSection("roommates")}
+                            className="px-3 py-1.5 bg-[#26364A] hover:bg-[#1E2B3A] text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
+                          >
+                            Find Roommates
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Category 2: Room / Hostel Seeker */}
+                    {(user?.accommodationIntent?.includes("room") || (!user?.accommodationIntent?.length)) && (
+                      <div className={`p-4 rounded-xl border flex flex-col justify-between transition-colors ${
+                        user?.accommodationIntent?.includes("room")
+                          ? "bg-[#FAF7F2] border-[#DED7CC]"
+                          : "bg-white border-dashed border-[#DED7CC]"
+                      }`}>
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <span className="font-bold text-sm text-[#26364A] flex items-center gap-1.5">
+                              <Home className="w-4 h-4 text-[#C65D3A]" />
+                              Room / Hostel Seeker
+                            </span>
+                            {user?.accommodationIntent?.includes("room") && (
+                              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#C65D3A] text-white">
+                                Selected
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[#74706A] leading-relaxed">
+                            You need accommodation, such as a rented room, flat, PG, or hostel.
+                          </p>
+                        </div>
+                        <div className="mt-4 pt-3 border-t border-[#DED7CC]/60 flex items-center justify-between">
+                          <span className="text-[11px] text-[#C65D3A] font-medium">Listings coming soon</span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setShowMapModal(true)}
+                              className="px-2.5 py-1.5 bg-[#FAF7F2] hover:bg-[#F1EAE0] border border-[#DED7CC] text-[#26364A] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                            >
+                              Campus Map
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => navigate("/communities")}
+                              className="px-3 py-1.5 bg-[#C65D3A] hover:bg-[#A94A2D] text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
+                            >
+                              Housing Groups
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
                 {/* Dashboard Responsive Grid: Matches (Col 2) + Events (Col 1) */}
                 <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
                   {/* Left Column (2 Cols on desktop): Top Matches + Map */}

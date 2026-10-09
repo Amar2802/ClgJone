@@ -9,7 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
 
-const steps = ["Basic Info", "Preferences", "Lifestyle"];
+const steps = ["Basic Info", "Housing Intent", "Preferences", "Lifestyle"];
 
 const preferences = [
   {
@@ -53,6 +53,7 @@ const ProfileSetup = () => {
     coachingOrCompany: "",
     flatType: "",
   });
+  const [accommodationIntent, setAccommodationIntent] = useState([]);
   const [prefs, setPrefs] = useState({});
   const [saving, setSaving] = useState(false);
 
@@ -78,6 +79,7 @@ const ProfileSetup = () => {
         coachingOrCompany: user.profile?.coachingOrCompany || "",
         flatType: user.profile?.flatType || "",
       });
+      setAccommodationIntent(user.accommodationIntent || []);
       setPrefs({
         sleep_schedule: user.preferences?.sleepSchedule || user.profile?.sleep_schedule || "",
         cleanliness: user.preferences?.cleanlinessLevel || user.profile?.cleanliness || "",
@@ -86,6 +88,14 @@ const ProfileSetup = () => {
       });
     }
   }, [user]);
+
+  const toggleIntent = (intentKey) => {
+    setAccommodationIntent((prev) =>
+      prev.includes(intentKey)
+        ? prev.filter((k) => k !== intentKey)
+        : [...prev, intentKey]
+    );
+  };
 
   const selectPref = (field, option) => {
     setPrefs(p => ({
@@ -103,7 +113,7 @@ const ProfileSetup = () => {
       return;
     }
 
-    if (step < 2) {
+    if (step < 3) {
       setStep(s => s + 1);
       return;
     }
@@ -119,7 +129,9 @@ const ProfileSetup = () => {
         targetCity: info.targetCity,
         coachingOrCompany: info.coachingOrCompany,
         flatType: info.flatType,
+        accommodationIntent,
         preferences: {
+          accommodationIntent,
           sleepSchedule: prefs.sleep_schedule || "",
           cleanlinessLevel: prefs.cleanliness || "",
           studyHabits: prefs.study_habits || "",
@@ -294,6 +306,87 @@ const ProfileSetup = () => {
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -20 }}
+                className="space-y-5"
+              >
+                <div>
+                  <h2 className="font-display text-2xl font-bold">Accommodation Intent</h2>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Select your current campus housing needs. You can choose either option or both.
+                  </p>
+                </div>
+
+                <div className="space-y-3 pt-1">
+                  {/* Option 1: Roommate Seeker */}
+                  <div
+                    onClick={() => toggleIntent("roommate")}
+                    className={`p-4 rounded-2xl border transition-all flex items-start gap-3.5 cursor-pointer select-none ${
+                      accommodationIntent.includes("roommate")
+                        ? "border-primary bg-primary/5 ring-1 ring-primary/20 shadow-xs"
+                        : "border-outline-variant/20 bg-surface-container-high/60 hover:bg-surface-container-high text-on-surface"
+                    }`}
+                  >
+                    <div
+                      className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 mt-0.5 border transition-colors ${
+                        accommodationIntent.includes("roommate")
+                          ? "bg-primary border-primary text-primary-foreground"
+                          : "border-muted-foreground/40 bg-background"
+                      }`}
+                    >
+                      {accommodationIntent.includes("roommate") && <Check className="w-3.5 h-3.5" />}
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-sm text-foreground">I need a roommate</span>
+                        <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                          Roommate Seeker
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        I already have a room or accommodation and want to find a roommate to share rent and living expenses.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Option 2: Room / Hostel Seeker */}
+                  <div
+                    onClick={() => toggleIntent("room")}
+                    className={`p-4 rounded-2xl border transition-all flex items-start gap-3.5 cursor-pointer select-none ${
+                      accommodationIntent.includes("room")
+                        ? "border-primary bg-primary/5 ring-1 ring-primary/20 shadow-xs"
+                        : "border-outline-variant/20 bg-surface-container-high/60 hover:bg-surface-container-high text-on-surface"
+                    }`}
+                  >
+                    <div
+                      className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 mt-0.5 border transition-colors ${
+                        accommodationIntent.includes("room")
+                          ? "bg-primary border-primary text-primary-foreground"
+                          : "border-muted-foreground/40 bg-background"
+                      }`}
+                    >
+                      {accommodationIntent.includes("room") && <Check className="w-3.5 h-3.5" />}
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-sm text-foreground">I need a room or hostel</span>
+                        <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-secondary text-secondary-foreground">
+                          Room / Hostel Seeker
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        I need accommodation, such as a rented room, flat, PG, or hostel near campus.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+
+            {step === 2 && (
+              <motion.div
+                key="step2"
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
                 className="space-y-6"
               >
                 <h2 className="font-display text-2xl font-bold">Your Preferences</h2>
@@ -324,9 +417,9 @@ const ProfileSetup = () => {
               </motion.div>
             )}
 
-            {step === 2 && (
+            {step === 3 && (
               <motion.div
-                key="step2"
+                key="step3"
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -20 }}
@@ -366,7 +459,7 @@ const ProfileSetup = () => {
               <ArrowLeft className="w-4 h-4 mr-1" /> Back
             </Button>
             <Button type="button" variant="hero" onClick={next} disabled={saving}>
-              {step < 2 ? "Next" : saving ? "Saving..." : "Complete"}{" "}
+              {step < 3 ? "Next" : saving ? "Saving..." : "Complete"}{" "}
               <ArrowRight className="w-4 h-4 ml-1" />
             </Button>
           </div>

@@ -2233,3 +2233,179 @@ Stack: Error: You cannot send a connection request to yourself
 [2026-10-06 10:27:08:278] [INFO]: Successfully resolved database connection URL!
 [2026-10-06 10:27:08:278] [INFO]: Resolving database connection string via OS resolver...
 [2026-10-06 10:27:08:278] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-06 10:39:09:399] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-06 10:39:09:399] [INFO]: Server running in development mode on port 5000
+[2026-10-06 10:39:10:3910] [INFO]: Successfully resolved database connection URL!
+[2026-10-06 10:39:10:3910] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 09:57:27:5727] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 09:57:27:5727] [INFO]: Server running in development mode on port 5000
+[2026-10-09 09:57:29:5729] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 09:57:29:5729] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:00:12:012] [INFO]: Google Authentication success for: devilamar44@gmail.com
+[2026-10-09 10:00:12:012] [INFO]: Socket connected: 8B5e4fNu1Q3u9adWAAAB
+[2026-10-09 10:00:12:012] [INFO]: User 6a7dc2ff0fe06c845e26e2eb joined room and mapped to socket 8B5e4fNu1Q3u9adWAAAB
+[2026-10-09 10:02:53:253] [INFO]: Event created: "College Hackathon" by organizer devilamar44@gmail.com
+[2026-10-09 10:09:07:97] [INFO]: Socket disconnected: 8B5e4fNu1Q3u9adWAAAB
+[2026-10-09 10:09:07:97] [INFO]: Removed socket mapping for user 6a7dc2ff0fe06c845e26e2eb
+[2026-10-09 10:09:17:917] [INFO]: Socket connected: bAJgL04vVIjOpgzVAAAD
+[2026-10-09 10:09:25:925] [INFO]: User account deleted: devilamar44@gmail.com
+[2026-10-09 10:09:25:925] [INFO]: Socket disconnected: bAJgL04vVIjOpgzVAAAD
+[2026-10-09 10:17:07:177] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:17:07:177] [INFO]: Server running in development mode on port 5000
+[2026-10-09 10:17:09:179] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:17:09:179] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:17:15:1715] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:17:15:1715] [INFO]: Server running in development mode on port 5000
+[2026-10-09 10:17:16:1716] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:17:17:1717] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:17:30:1730] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:17:30:1730] [INFO]: Server running in development mode on port 5000
+[2026-10-09 10:17:32:1732] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:17:32:1732] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:17:46:1746] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:17:46:1746] [INFO]: Server running in development mode on port 5000
+[2026-10-09 10:17:49:1749] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:17:49:1749] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:17:59:1759] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:17:59:1759] [INFO]: Server running in development mode on port 5000
+[2026-10-09 10:18:00:180] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:18:00:180] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:18:04:184] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:18:04:184] [INFO]: Server running in development mode on port 5000
+[2026-10-09 10:18:05:185] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:18:05:185] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:18:29:1829] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:18:29:1829] [INFO]: Server running in development mode on port 5000
+[2026-10-09 10:18:29:1829] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:18:29:1829] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:22:54:2254] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:22:54:2254] [INFO]: Server running in development mode on port 5000
+[2026-10-09 10:22:55:2255] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:22:55:2255] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:23:06:236] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:23:06:236] [INFO]: Server running in development mode on port 5000
+[2026-10-09 10:23:09:239] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:23:10:2310] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:24:02:242] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:24:03:243] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:24:03:243] [ERROR]: 401 - Not authorized, no token provided - GET /api/users/profile - IP: ::ffff:127.0.0.1 
+Stack: Error: Not authorized, no token provided
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:33:17)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at router.handle (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:175:3)
+    at router (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:47:12)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:860:9
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:825:5
+[2026-10-09 10:24:03:243] [INFO]: User alex@college.edu profileCompleted status changed to: true
+[2026-10-09 10:24:03:243] [INFO]: User alex@college.edu profileCompleted status changed to: true
+[2026-10-09 10:24:03:243] [INFO]: User alex@college.edu profileCompleted status changed to: true
+[2026-10-09 10:24:05:245] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:24:05:245] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:24:05:245] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:24:05:245] [ERROR]: 400 - You cannot send a connection request to yourself - POST /api/connections/request - IP: ::ffff:127.0.0.1 
+Stack: Error: You cannot send a connection request to yourself
+    at sendConnectionRequest (E:\CZ\College Zone\server\controllers\connections.js:80:13)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:149:13)
+    at Route.dispatch (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:119:3)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:284:15
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:23:14)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-09 10:24:05:245] [INFO]: Connection request sent from 6ac8736d45432574c2ca2c8a to 6ac8736d45432574c2ca2c8b
+[2026-10-09 10:24:06:246] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:24:06:246] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:24:06:246] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:24:06:246] [INFO]: User test@student.edu profileCompleted status changed to: true
+[2026-10-09 10:24:06:246] [INFO]: User account deleted: test@student.edu
+[2026-10-09 10:24:07:247] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:24:07:247] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:24:07:247] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:24:07:247] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:24:07:247] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:24:07:247] [INFO]: User registered: test@student.edu
+[2026-10-09 10:24:08:248] [INFO]: ---------------- SMTP EMAIL FALLBACK ----------------
+[2026-10-09 10:24:08:248] [INFO]: To: test@student.edu
+[2026-10-09 10:24:08:248] [INFO]: Subject: ClgJone Password Recovery Code
+[2026-10-09 10:24:08:248] [INFO]: Content: Your password recovery code is: 933765. It will expire in 15 minutes.
+[2026-10-09 10:24:08:248] [INFO]: -----------------------------------------------------
+[2026-10-09 10:24:08:248] [INFO]: Password reset successfully for user: test@student.edu
+[2026-10-09 10:24:08:248] [ERROR]: 400 - Invalid verification code - POST /api/auth/reset-password - IP: ::ffff:127.0.0.1 
+Stack: Error: Invalid verification code
+    at resetPassword (E:\CZ\College Zone\server\controllers\auth.js:241:13)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-09 10:24:29:2429] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:24:29:2429] [INFO]: Server running in development mode on port 5000
+[2026-10-09 10:24:30:2430] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:24:30:2430] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:25:03:253] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:25:03:253] [ERROR]: 401 - Not authorized, no token provided - GET /api/users/profile - IP: ::ffff:127.0.0.1 
+Stack: Error: Not authorized, no token provided
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:33:17)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at router.handle (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:175:3)
+    at router (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:47:12)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:860:9
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:825:5
+[2026-10-09 10:25:03:253] [INFO]: User alex@college.edu profileCompleted status changed to: true
+[2026-10-09 10:25:03:253] [INFO]: User alex@college.edu profileCompleted status changed to: true
+[2026-10-09 10:25:03:253] [INFO]: User alex@college.edu profileCompleted status changed to: true
+[2026-10-09 10:25:03:253] [INFO]: User alex@college.edu profileCompleted status changed to: true
+[2026-10-09 10:25:04:254] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:25:05:255] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:25:05:255] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:25:05:255] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:25:05:255] [INFO]: User registered: test@student.edu
+[2026-10-09 10:25:05:255] [INFO]: ---------------- SMTP EMAIL FALLBACK ----------------
+[2026-10-09 10:25:05:255] [INFO]: To: test@student.edu
+[2026-10-09 10:25:05:255] [INFO]: Subject: ClgJone Password Recovery Code
+[2026-10-09 10:25:05:255] [INFO]: Content: Your password recovery code is: 831018. It will expire in 15 minutes.
+[2026-10-09 10:25:05:255] [INFO]: -----------------------------------------------------
+[2026-10-09 10:25:05:255] [INFO]: Password reset successfully for user: test@student.edu
+[2026-10-09 10:25:05:255] [ERROR]: 400 - Invalid verification code - POST /api/auth/reset-password - IP: ::ffff:127.0.0.1 
+Stack: Error: Invalid verification code
+    at resetPassword (E:\CZ\College Zone\server\controllers\auth.js:241:13)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-09 10:25:06:256] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:25:06:256] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:25:06:256] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:25:06:256] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:25:06:256] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:25:06:256] [ERROR]: 400 - You cannot send a connection request to yourself - POST /api/connections/request - IP: ::ffff:127.0.0.1 
+Stack: Error: You cannot send a connection request to yourself
+    at sendConnectionRequest (E:\CZ\College Zone\server\controllers\connections.js:80:13)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:149:13)
+    at Route.dispatch (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:119:3)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:284:15
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:23:14)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-09 10:25:06:256] [INFO]: Connection request sent from 6ac873aaf74dbd7a37dae617 to 6ac873aaf74dbd7a37dae618
+[2026-10-09 10:25:07:257] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:25:07:257] [INFO]: User test@student.edu profileCompleted status changed to: true
+[2026-10-09 10:25:07:257] [INFO]: User account deleted: test@student.edu

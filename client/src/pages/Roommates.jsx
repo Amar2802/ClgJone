@@ -250,13 +250,25 @@ const Roommates = () => {
           </div>
           <div className="text-xs">
             <span className="text-[#74706A] block">My Roommate Preferences</span>
-            <span className="font-semibold text-[#26364A]">
-              {user?.preferences?.budgetRange || "Preferences incomplete"}
-            </span>
+            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+              <span className="font-semibold text-[#26364A]">
+                {user?.preferences?.budgetRange || "Flexible Budget"}
+              </span>
+              {user?.accommodationIntent?.includes("roommate") && (
+                <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-[#26364A] text-white">
+                  Roommate Seeker
+                </span>
+              )}
+              {user?.accommodationIntent?.includes("room") && (
+                <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-[#C65D3A] text-white">
+                  Room Seeker
+                </span>
+              )}
+            </div>
           </div>
           <button
-            onClick={() => navigate("/profile-setup")}
-            className="text-xs font-semibold text-[#C65D3A] hover:underline ml-2"
+            onClick={() => navigate("/edit-profile")}
+            className="text-xs font-semibold text-[#C65D3A] hover:underline ml-2 cursor-pointer"
           >
             Edit
           </button>
@@ -413,6 +425,16 @@ const Roommates = () => {
                       <p className="text-[11px] font-medium text-[#C65D3A] truncate mt-0.5">
                         {student.course} {student.year ? `• ${student.year}` : ""}
                       </p>
+                      {student.accommodationIntent?.includes("roommate") && (
+                        <span className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded bg-[#26364A] text-white">
+                          Has Room • Needs Roommate
+                        </span>
+                      )}
+                      {student.accommodationIntent?.includes("room") && !student.accommodationIntent?.includes("roommate") && (
+                        <span className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded bg-[#EAE2D7] text-[#26364A]">
+                          Needs Room / PG
+                        </span>
+                      )}
                     </div>
                   </div>
 

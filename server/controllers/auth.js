@@ -32,6 +32,7 @@ const formatAuthResponse = (user) => ({
   preferences: user.preferences || {},
   socialLinks: user.socialLinks || {},
   privacySettings: user.privacySettings || {},
+  accommodationIntent: user.accommodationIntent || [],
   profileCompleted: Boolean(user.profileCompleted),
   token: generateToken(user._id),
 });

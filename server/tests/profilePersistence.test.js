@@ -17,6 +17,7 @@ describe("Persistent User Profile & Preferences Lifecycle", () => {
     gender: "Non-binary",
     bio: "CS sophomore interested in AI & web dev.",
     userType: "Student",
+    accommodationIntent: [],
     profileCompleted: false,
     profile: {
       college: "Stanford University",
@@ -169,6 +170,51 @@ describe("Persistent User Profile & Preferences Lifecycle", () => {
         .expect(400);
 
       expect(res.body.message).toBe("Validation failed");
+    });
+
+    it("should save accommodationIntent student categories (both roommate and room)", async () => {
+      const mockUser = createMockUser();
+      findByIdSpy.mockReturnValue(createMockQuery(mockUser));
+
+      const res = await request(app)
+        .put("/api/users/profile")
+        .set("Authorization", "Bearer valid_jwt_token")
+        .send({
+          accommodationIntent: ["roommate", "room"],
+        })
+        .expect(200);
+
+      expect(res.body.success).toBe(true);
+      expect(mockUser.accommodationIntent).toEqual(["roommate", "room"]);
+      expect(mockUser.save).toHaveBeenCalled();
+    });
+
+    it("should reject invalid accommodationIntent category values", async () => {
+      const res = await request(app)
+        .put("/api/users/profile")
+        .set("Authorization", "Bearer valid_jwt_token")
+        .send({
+          accommodationIntent: ["not_a_valid_category"],
+        })
+        .expect(400);
+
+      expect(res.body.message).toBe("Validation failed");
+    });
+
+    it("should deduplicate accommodationIntent categories", async () => {
+      const mockUser = createMockUser();
+      findByIdSpy.mockReturnValue(createMockQuery(mockUser));
+
+      const res = await request(app)
+        .put("/api/users/profile")
+        .set("Authorization", "Bearer valid_jwt_token")
+        .send({
+          accommodationIntent: ["roommate", "roommate"],
+        })
+        .expect(200);
+
+      expect(res.body.success).toBe(true);
+      expect(mockUser.accommodationIntent).toEqual(["roommate"]);
     });
   });
 

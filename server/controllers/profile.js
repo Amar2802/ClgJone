@@ -168,6 +168,14 @@ export const updateProfile = async (req, res, next) => {
     if (data.hobbies !== undefined) user.hobbies = data.hobbies;
     if (data.languages !== undefined) user.languages = data.languages;
     if (data.userType !== undefined) user.userType = data.userType;
+    if (data.accommodationIntent !== undefined) {
+      if (Array.isArray(data.accommodationIntent)) {
+        const allowed = ["roommate", "room"];
+        user.accommodationIntent = Array.from(
+          new Set(data.accommodationIntent.filter((item) => allowed.includes(item)))
+        );
+      }
+    }
 
     // College & Institution Profile attributes (flat or inside data.profile)
     const p = data.profile || {};
@@ -211,6 +219,14 @@ export const updateProfile = async (req, res, next) => {
       if (prefs.interests !== undefined) {
         user.preferences.interests = prefs.interests;
         user.interests = prefs.interests;
+      }
+      if (prefs.accommodationIntent !== undefined && data.accommodationIntent === undefined) {
+        if (Array.isArray(prefs.accommodationIntent)) {
+          const allowed = ["roommate", "room"];
+          user.accommodationIntent = Array.from(
+            new Set(prefs.accommodationIntent.filter((item) => allowed.includes(item)))
+          );
+        }
       }
 
       if (prefs.sleepSchedule !== undefined) user.profile.sleep_schedule = prefs.sleepSchedule;
@@ -275,6 +291,14 @@ export const updatePreferences = async (req, res, next) => {
     if (prefs.interests !== undefined) {
       user.preferences.interests = prefs.interests;
       user.interests = prefs.interests;
+    }
+    if (prefs.accommodationIntent !== undefined) {
+      if (Array.isArray(prefs.accommodationIntent)) {
+        const allowed = ["roommate", "room"];
+        user.accommodationIntent = Array.from(
+          new Set(prefs.accommodationIntent.filter((item) => allowed.includes(item)))
+        );
+      }
     }
 
     // Sync sleep schedule, cleanliness, study habits, smoking/drinking back to the legacy user.profile fields for compatibility

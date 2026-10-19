@@ -21,10 +21,10 @@ router.get("/me", getMe);
 router.get("/profile", getProfile);
 router.put("/profile", validate(updateProfileSchema), updateProfile);
 router.get("/saved", getSavedProfiles);
-router.post("/:userId/save", toggleSaveProfile);
-router.get("/", getUsers);
 router.get("/search", searchUsers);
 router.get("/study-buddies", getStudyBuddies);
+router.post("/:userId/save", toggleSaveProfile);
+router.get("/", getUsers);
 router.get("/:userId", getUserById);
 
 export default router;

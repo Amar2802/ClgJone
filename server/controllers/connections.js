@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Connection from "../models/Connection.js";
 import User from "../models/User.js";
 import Notification from "../models/Notification.js";
@@ -73,6 +74,11 @@ export const sendConnectionRequest = async (req, res, next) => {
     if (!recipientId) {
       res.status(400);
       throw new Error("Recipient ID is required");
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(recipientId)) {
+      res.status(400);
+      throw new Error("Invalid recipient ID format");
     }
 
     if (requesterId.toString() === recipientId.toString()) {
@@ -179,6 +185,11 @@ export const updateConnectionStatus = async (req, res, next) => {
     const { status } = req.body;
     const userId = req.user._id.toString();
 
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400);
+      throw new Error("Invalid connection ID format");
+    }
+
     if (!["accepted", "rejected", "blocked"].includes(status)) {
       res.status(400);
       throw new Error("Invalid status. Allowed values: accepted, rejected, blocked");
@@ -248,6 +259,11 @@ export const removeConnection = async (req, res, next) => {
     const { id } = req.params;
     const userId = req.user._id.toString();
 
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400);
+      throw new Error("Invalid connection ID format");
+    }
+
     const connection = await Connection.findById(id);
     if (!connection) {
       res.status(404);
@@ -277,6 +293,11 @@ export const getConnectionStatus = async (req, res, next) => {
   try {
     const userId = req.user._id.toString();
     const { targetUserId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
+      res.status(400);
+      throw new Error("Invalid target user ID format");
+    }
 
     if (userId === targetUserId) {
       return res.json({ status: "self", connectionId: null });

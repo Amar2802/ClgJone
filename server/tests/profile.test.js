@@ -170,6 +170,54 @@ describe("Profile Controller & Routes", () => {
     });
   });
 
+  describe("PUT /api/profile/change-password", () => {
+    it("should reject password shorter than 6 characters", async () => {
+      const res = await request(app)
+        .put("/api/profile/change-password")
+        .set("Authorization", "Bearer mocktoken")
+        .send({
+          currentPassword: "oldpassword",
+          newPassword: "123",
+        })
+        .expect(400);
+
+      expect(res.body.message).toContain("Validation failed");
+    });
+
+    it("should reject incorrect current password", async () => {
+      mockUser.matchPassword = jest.fn().mockResolvedValue(false);
+      mockUser.password = "hashed_pw";
+
+      const res = await request(app)
+        .put("/api/profile/change-password")
+        .set("Authorization", "Bearer mocktoken")
+        .send({
+          currentPassword: "wrongpassword",
+          newPassword: "newsecurepassword123",
+        })
+        .expect(400);
+
+      expect(res.body.message).toContain("Current password is incorrect");
+    });
+
+    it("should update password when current password matches", async () => {
+      mockUser.matchPassword = jest.fn().mockResolvedValue(true);
+      mockUser.password = "hashed_pw";
+
+      const res = await request(app)
+        .put("/api/profile/change-password")
+        .set("Authorization", "Bearer mocktoken")
+        .send({
+          currentPassword: "correctpassword",
+          newPassword: "newsecurepassword123",
+        })
+        .expect(200);
+
+      expect(res.body.message).toBe("Password updated successfully");
+      expect(mockUser.password).toBe("newsecurepassword123");
+    });
+  });
+
   describe("DELETE /api/profile", () => {
     it("should delete user profile successfully", async () => {
       findByIdAndDeleteSpy.mockResolvedValue(mockUser);

@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Event from "../models/Event.js";
 import logger from "../utils/logger.js";
 
@@ -56,6 +57,11 @@ export const getEvents = async (req, res, next) => {
 // @access  Private
 export const rsvpEvent = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.eventId)) {
+      res.status(400);
+      throw new Error("Invalid event ID format");
+    }
+
     const event = await Event.findById(req.params.eventId);
 
     if (!event) {

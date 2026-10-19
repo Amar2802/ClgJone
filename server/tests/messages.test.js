@@ -84,6 +84,21 @@ describe("Messages Controller & Routes", () => {
       expect(res.body.message).toBe("Validation failed");
     });
 
+    it("should reject an explicit null media value instead of silently accepting an invalid payload", async () => {
+      const res = await request(app)
+        .post("/api/messages")
+        .set("Authorization", `Bearer ${token}`)
+        .send({ receiverId, content: "Hello", media: null })
+        .expect(400);
+
+      expect(res.body.message).toBe("Validation failed");
+      expect(res.body.errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ field: "media" }),
+        ])
+      );
+    });
+
     it("should return 400 if receiver ID format is invalid", async () => {
       const res = await request(app)
         .post("/api/messages")

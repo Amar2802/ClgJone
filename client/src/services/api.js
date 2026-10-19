@@ -15,7 +15,19 @@ async function request(path, options = {}) {
   });
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    const errorMessage = errorData.message || `Request failed with status ${response.status}`;
+    const details = Array.isArray(errorData.errors)
+      ? errorData.errors
+        .map((error) => `${error.field}: ${error.message}`)
+        .join("; ")
+      : "";
+
+    const errorMessage = [
+      errorData.message || `Request failed with status ${response.status}`,
+      details,
+    ]
+      .filter(Boolean)
+      .join(" — ");
+
     throw new Error(errorMessage);
   }
   return response.json();

@@ -227,6 +227,105 @@ describe("Messages Controller & Routes", () => {
 
       expect(res.body).toHaveProperty("media");
     });
+
+    it("should succeed when sending a string media value", async () => {
+      const mockMsg = {
+        _id: new mongoose.Types.ObjectId(),
+        sender: senderId,
+        receiver: receiverId,
+        content: "Check this link",
+        media: { url: "https://example.com/image.png", name: "shared-file", mimeType: "", size: null, kind: "file" },
+        createdAt: new Date(),
+        toJSON: function () {
+          return this;
+        },
+      };
+
+      messageCreateSpy.mockResolvedValue(mockMsg);
+      messageFindByIdSpy.mockReturnValue({
+        populate: jest.fn().mockReturnValue({
+          populate: jest.fn().mockResolvedValue(mockMsg),
+        }),
+      });
+
+      const res = await request(app)
+        .post("/api/messages")
+        .set("Authorization", `Bearer ${token}`)
+        .send({
+          receiverId,
+          content: "Check this link",
+          media: "https://example.com/image.png",
+        })
+        .expect(201);
+
+      expect(res.body).toHaveProperty("media");
+    });
+
+    it("should return 400 validation error when media is explicitly null", async () => {
+      const res = await request(app)
+        .post("/api/messages")
+        .set("Authorization", `Bearer ${token}`)
+        .send({
+          receiverId,
+          content: "Hello",
+          media: null,
+        })
+        .expect(400);
+
+      expect(res.body.message).toBe("Validation failed");
+      expect(res.body.errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            field: "media",
+            message: expect.stringContaining("must be one of [object, string]"),
+          }),
+        ])
+      );
+    });
+
+    it("should return 400 validation error when media is a number", async () => {
+      const res = await request(app)
+        .post("/api/messages")
+        .set("Authorization", `Bearer ${token}`)
+        .send({
+          receiverId,
+          content: "Hello",
+          media: 12345,
+        })
+        .expect(400);
+
+      expect(res.body.message).toBe("Validation failed");
+      expect(res.body.errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            field: "media",
+            message: expect.stringContaining("must be one of [object, string]"),
+          }),
+        ])
+      );
+    });
+
+    it("should return 400 validation error when media is an array", async () => {
+      const res = await request(app)
+        .post("/api/messages")
+        .set("Authorization", `Bearer ${token}`)
+        .send({
+          receiverId,
+          content: "Hello",
+          media: ["attachment1.png"],
+        })
+        .expect(400);
+
+      expect(res.body.message).toBe("Validation failed");
+      expect(res.body.errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            field: "media",
+            message: expect.stringContaining("must be one of [object, string]"),
+          }),
+        ])
+      );
+    });
   });
 
   describe("GET /api/messages/:otherUserId", () => {
@@ -308,6 +407,131 @@ describe("Messages Controller & Routes", () => {
         .expect(201);
 
       expect(res.body.content).toBe("Hello Tech Club members!");
+    });
+
+    it("should allow a community member to send a community message with an attachment", async () => {
+      communityFindByIdSpy.mockResolvedValue({
+        _id: communityId,
+        name: "Campus Tech Club",
+        members: [new mongoose.Types.ObjectId(senderId)],
+      });
+
+      const mockMsg = {
+        _id: new mongoose.Types.ObjectId(),
+        chatType: "community",
+        roomId: communityId,
+        sender: senderId,
+        content: "Attached document",
+        media: { url: "data:application/pdf;base64,JVBERi...", kind: "file", name: "doc.pdf" },
+        toJSON: function () {
+          return this;
+        },
+      };
+
+      messageCreateSpy.mockResolvedValue(mockMsg);
+      messageFindByIdSpy.mockReturnValue({
+        populate: jest.fn().mockResolvedValue(mockMsg),
+      });
+
+      const res = await request(app)
+        .post(`/api/communities/${communityId}/messages`)
+        .set("Authorization", `Bearer ${token}`)
+        .send({
+          content: "Attached document",
+          media: {
+            name: "doc.pdf",
+            data: "data:application/pdf;base64,JVBERi...",
+            type: "application/pdf",
+          },
+        })
+        .expect(201);
+
+      expect(res.body.content).toBe("Attached document");
+      expect(res.body).toHaveProperty("media");
+    });
+  });
+
+  describe("POST /api/messages/community", () => {
+    it("should send a community message without media", async () => {
+      const mockMsg = {
+        _id: new mongoose.Types.ObjectId(),
+        chatType: "community",
+        roomId: "engineering-college",
+        sender: senderId,
+        content: "Campus wide announcement",
+        toJSON: function () {
+          return this;
+        },
+      };
+
+      messageCreateSpy.mockResolvedValue(mockMsg);
+      messageFindByIdSpy.mockReturnValue({
+        populate: jest.fn().mockResolvedValue(mockMsg),
+      });
+
+      const res = await request(app)
+        .post("/api/messages/community")
+        .set("Authorization", `Bearer ${token}`)
+        .send({ content: "Campus wide announcement" })
+        .expect(201);
+
+      expect(res.body.content).toBe("Campus wide announcement");
+    });
+
+    it("should send a community message with an attachment", async () => {
+      const mockMsg = {
+        _id: new mongoose.Types.ObjectId(),
+        chatType: "community",
+        roomId: "engineering-college",
+        sender: senderId,
+        content: "Event poster",
+        media: { url: "https://example.com/poster.jpg", kind: "image" },
+        toJSON: function () {
+          return this;
+        },
+      };
+
+      messageCreateSpy.mockResolvedValue(mockMsg);
+      messageFindByIdSpy.mockReturnValue({
+        populate: jest.fn().mockResolvedValue(mockMsg),
+      });
+
+      const res = await request(app)
+        .post("/api/messages/community")
+        .set("Authorization", `Bearer ${token}`)
+        .send({
+          content: "Event poster",
+          media: {
+            url: "https://example.com/poster.jpg",
+            name: "poster.jpg",
+            kind: "image",
+          },
+        })
+        .expect(201);
+
+      expect(res.body.content).toBe("Event poster");
+      expect(res.body).toHaveProperty("media");
+    });
+
+    it("should reject community message when media is null", async () => {
+      const res = await request(app)
+        .post("/api/messages/community")
+        .set("Authorization", `Bearer ${token}`)
+        .send({
+          content: "Event poster",
+          media: null,
+        })
+        .expect(400);
+
+      expect(res.body.message).toBe("Validation failed");
+      expect(res.body.errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            field: "media",
+            message: expect.stringContaining("must be one of [object, string]"),
+          }),
+        ])
+      );
     });
   });
 });

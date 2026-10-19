@@ -258,10 +258,11 @@ const Chat = () => {
 
     try {
       if (mode === "community" && selectedCommunity) {
-        const res = await api.post(`/api/communities/${selectedCommunity._id}/messages`, {
+        const payload = {
           content,
           ...(media ? { media } : {}),
-        });
+        };
+        const res = await api.post(`/api/communities/${selectedCommunity._id}/messages`, payload);
         setMessages((prev) => {
           if (prev.some((m) => m._id && res._id && m._id.toString() === res._id.toString())) {
             return prev;
@@ -271,12 +272,13 @@ const Chat = () => {
         setInput("");
         setAttachedMedia(null);
       } else if (mode === "personal" && peerId) {
-        const res = await api.post("/api/messages", {
+        const payload = {
           receiverId: peerId,
           recipient: peerId,
           content,
           ...(media ? { media } : {}),
-        });
+        };
+        const res = await api.post("/api/messages", payload);
         setMessages((prev) => {
           if (prev.some((m) => m._id && res._id && m._id.toString() === res._id.toString())) {
             return prev;

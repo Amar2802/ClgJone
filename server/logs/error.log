@@ -832,3 +832,17 @@ Stack: Error: You cannot send a connection request to yourself
 Stack: Error: Invalid verification code
     at resetPassword (E:\CZ\College Zone\server\controllers\auth.js:241:13)
     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-19 11:20:22:2022] [ERROR]: MongoDB connection failed: querySrv ECONNREFUSED _mongodb._tcp.cluster0.pzseo8l.mongodb.net
+[2026-10-19 11:20:59:2059] [ERROR]: MongoDB connection failed: querySrv ECONNREFUSED _mongodb._tcp.cluster0.pzseo8l.mongodb.net
+[2026-10-19 11:27:27:2727] [ERROR]: 401 - Not authorized, no token provided - GET /api/communities - IP: ::1 
+Stack: Error: Not authorized, no token provided
+    at protect (file:///E:/CZ/College%20Zone/server/middleware/auth.js:33:17)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at router.handle (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:175:3)
+    at router (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:47:12)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)

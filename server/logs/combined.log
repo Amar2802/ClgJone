@@ -2582,3 +2582,43 @@ Stack: Error: Invalid verification code
 [2026-10-19 11:01:18:118] [INFO]: Removed socket mapping for user 6ad5a92e2feb7035ccd70f0c
 [2026-10-19 11:01:19:119] [INFO]: Socket connected: m_Uxf9v-eSR7HEmYAAAG
 [2026-10-19 11:02:05:25] [INFO]: Socket disconnected: m_Uxf9v-eSR7HEmYAAAG
+[2026-10-19 11:14:53:1453] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 11:14:53:1453] [INFO]: Server running in development mode on port 5000
+[2026-10-19 11:14:53:1453] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 11:14:54:1454] [INFO]: MongoDB Connected: ac-tkt8ial-shard-00-01.pzseo8l.mongodb.net
+[2026-10-19 11:15:00:150] [INFO]: Socket connected: 2PfJclxJhGv1HOnVAAAB
+[2026-10-19 11:15:00:150] [INFO]: User 6ad5a92e2feb7035ccd70f0c joined room and mapped to socket 2PfJclxJhGv1HOnVAAAB
+[2026-10-19 11:15:05:155] [INFO]: Socket connected: VG5STQW77x1bzHHIAAAD
+[2026-10-19 11:15:05:155] [INFO]: User 6ad5a92e2feb7035ccd70f0c joined room and mapped to socket VG5STQW77x1bzHHIAAAD
+[2026-10-19 11:15:08:158] [INFO]: Socket disconnected: 2PfJclxJhGv1HOnVAAAB
+[2026-10-19 11:20:22:2022] [INFO]: Server running in development mode on port 5000
+[2026-10-19 11:20:22:2022] [ERROR]: MongoDB connection failed: querySrv ECONNREFUSED _mongodb._tcp.cluster0.pzseo8l.mongodb.net
+[2026-10-19 11:20:59:2059] [INFO]: Server running in development mode on port 5000
+[2026-10-19 11:20:59:2059] [ERROR]: MongoDB connection failed: querySrv ECONNREFUSED _mongodb._tcp.cluster0.pzseo8l.mongodb.net
+[2026-10-19 11:23:17:2317] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 11:23:17:2317] [INFO]: Server running in development mode on port 5000
+[2026-10-19 11:23:17:2317] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 11:23:18:2318] [INFO]: MongoDB Connected: ac-tkt8ial-shard-00-02.pzseo8l.mongodb.net
+[2026-10-19 11:23:35:2335] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 11:23:36:2336] [INFO]: Server running in development mode on port 5000
+[2026-10-19 11:23:36:2336] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 11:23:37:2337] [INFO]: MongoDB Connected: ac-tkt8ial-shard-00-02.pzseo8l.mongodb.net
+[2026-10-19 11:23:45:2345] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 11:23:45:2345] [INFO]: Server running in development mode on port 5000
+[2026-10-19 11:23:45:2345] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 11:23:46:2346] [INFO]: MongoDB Connected: ac-tkt8ial-shard-00-02.pzseo8l.mongodb.net
+[2026-10-19 11:24:13:2413] [INFO]: Google Authentication success for: devilamar44@gmail.com
+[2026-10-19 11:24:13:2413] [INFO]: Socket connected: DdLFeO0evnKd6o63AAAB
+[2026-10-19 11:24:13:2413] [INFO]: User 6ad5a92e2feb7035ccd70f0c joined room and mapped to socket DdLFeO0evnKd6o63AAAB
+[2026-10-19 11:27:27:2727] [ERROR]: 401 - Not authorized, no token provided - GET /api/communities - IP: ::1 
+Stack: Error: Not authorized, no token provided
+    at protect (file:///E:/CZ/College%20Zone/server/middleware/auth.js:33:17)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at router.handle (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:175:3)
+    at router (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:47:12)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)

@@ -15,3 +15,8 @@ dist/
 # server builds/modules
 server/node_modules/
 server/dist/
+
+# logs
+*.log
+server/logs/
+logs/

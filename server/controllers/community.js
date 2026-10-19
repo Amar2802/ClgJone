@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Community from "../models/Community.js";
 import Message from "../models/Message.js";
 import { buildMediaPayload } from "./messages.js";
@@ -73,6 +74,11 @@ export const getCommunities = async (req, res, next) => {
 // @access  Private
 export const getCommunityById = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400);
+      throw new Error("Invalid community ID format");
+    }
+
     const community = await Community.findById(req.params.id)
       .populate("creator", "name profileImage email")
       .populate("members", "name profileImage email");
@@ -105,6 +111,11 @@ export const getCommunityById = async (req, res, next) => {
 // @access  Private
 export const updateCommunity = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400);
+      throw new Error("Invalid community ID format");
+    }
+
     const community = await Community.findById(req.params.id);
 
     if (!community) {
@@ -149,6 +160,11 @@ export const updateCommunity = async (req, res, next) => {
 // @access  Private
 export const deleteCommunity = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400);
+      throw new Error("Invalid community ID format");
+    }
+
     const community = await Community.findById(req.params.id);
 
     if (!community) {
@@ -163,7 +179,7 @@ export const deleteCommunity = async (req, res, next) => {
 
     await Community.findByIdAndDelete(req.params.id);
     // Delete associated community messages
-    await Message.deleteMany({ room: req.params.id });
+    await Message.deleteMany({ chatType: "community", roomId: req.params.id });
 
     res.json({ message: "Community deleted successfully" });
   } catch (error) {
@@ -176,6 +192,11 @@ export const deleteCommunity = async (req, res, next) => {
 // @access  Private
 export const joinCommunity = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400);
+      throw new Error("Invalid community ID format");
+    }
+
     const community = await Community.findById(req.params.id);
 
     if (!community) {
@@ -214,6 +235,11 @@ export const joinCommunity = async (req, res, next) => {
 // @access  Private
 export const leaveCommunity = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400);
+      throw new Error("Invalid community ID format");
+    }
+
     const community = await Community.findById(req.params.id);
 
     if (!community) {
@@ -248,6 +274,11 @@ export const leaveCommunity = async (req, res, next) => {
 // @access  Private
 export const getCommunityMessages = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400);
+      throw new Error("Invalid community ID format");
+    }
+
     const community = await Community.findById(req.params.id);
     if (!community) {
       res.status(404);
@@ -272,6 +303,11 @@ export const getCommunityMessages = async (req, res, next) => {
 // @access  Private
 export const sendCommunityMessageFromCommunityRoute = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400);
+      throw new Error("Invalid community ID format");
+    }
+
     const { content, imageUrl, media } = req.body;
     const senderId = req.user._id;
 

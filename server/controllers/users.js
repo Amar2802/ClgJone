@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import User from "../models/User.js";
 import logger from "../utils/logger.js";
 import { calculateCompletion } from "./profile.js";
@@ -91,6 +92,11 @@ export const getStudyBuddies = async (req, res, next) => {
 // @access  Private
 export const getUserById = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.userId)) {
+      res.status(400);
+      throw new Error("Invalid user ID format");
+    }
+
     const user = await User.findById(req.params.userId).select("-password");
     if (user) {
       res.json(user);
@@ -110,6 +116,11 @@ export const toggleSaveProfile = async (req, res, next) => {
   try {
     const { userId } = req.params;
     const currentUserId = req.user._id;
+
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      res.status(400);
+      throw new Error("Invalid user ID format");
+    }
 
     if (userId.toString() === currentUserId.toString()) {
       res.status(400);

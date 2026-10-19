@@ -78,7 +78,11 @@ const AccountSettings = () => {
 
     setSaving(true);
     try {
-      // Mock password update
+      await api.put("/api/profile/change-password", {
+        currentPassword: passwords.currentPassword,
+        newPassword: passwords.newPassword,
+      });
+
       toast({
         title: "Password changed successfully!",
         description: "Your security settings have been updated.",
@@ -91,7 +95,7 @@ const AccountSettings = () => {
     } catch (err) {
       toast({
         title: "Failed to change password",
-        description: err.message,
+        description: err.message || "Failed to update password",
         variant: "destructive",
       });
     } finally {

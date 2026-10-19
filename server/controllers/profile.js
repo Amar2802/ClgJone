@@ -356,6 +356,47 @@ export const updatePrivacy = async (req, res, next) => {
   }
 };
 
+// @desc    Change password for logged-in user
+// @route   PUT /api/profile/change-password
+// @access  Private
+export const changePassword = async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    if (!newPassword || newPassword.length < 6) {
+      res.status(400);
+      throw new Error("New password must be at least 6 characters long");
+    }
+
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      res.status(404);
+      throw new Error("User not found");
+    }
+
+    // If user has a password set, require current password
+    if (user.password) {
+      if (!currentPassword) {
+        res.status(400);
+        throw new Error("Current password is required");
+      }
+      const isMatch = await user.matchPassword(currentPassword);
+      if (!isMatch) {
+        res.status(400);
+        throw new Error("Current password is incorrect");
+      }
+    }
+
+    user.password = newPassword;
+    await user.save();
+
+    logger.info(`Password changed successfully for user: ${user.email}`);
+    res.json({ message: "Password updated successfully" });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @desc    Mock request student verification
 // @route   PUT /api/profile/verify
 // @access  Private

@@ -57,6 +57,11 @@ export const getChatLogs = async (req, res, next) => {
     const { otherUserId } = req.params;
     const userId = req.user._id;
 
+    if (!mongoose.Types.ObjectId.isValid(otherUserId)) {
+      res.status(400);
+      throw new Error("Invalid user ID format");
+    }
+
     const messages = await Message.find({
       chatType: "personal",
       $or: [
@@ -295,6 +300,11 @@ export const markRead = async (req, res, next) => {
     const { senderId } = req.params;
     const receiverId = req.user._id;
 
+    if (!mongoose.Types.ObjectId.isValid(senderId)) {
+      res.status(400);
+      throw new Error("Invalid sender ID format");
+    }
+
     await Message.updateMany(
       {
         chatType: "personal",
@@ -378,6 +388,11 @@ export const clearChat = async (req, res, next) => {
     const userId = req.user._id;
     const otherId = req.params.otherUserId;
 
+    if (!mongoose.Types.ObjectId.isValid(otherId)) {
+      res.status(400);
+      throw new Error("Invalid user ID format");
+    }
+
     await Message.deleteMany({
       $or: [
         { sender: userId, receiver: otherId },
@@ -399,6 +414,11 @@ export const getMediaForPeer = async (req, res, next) => {
   try {
     const userId = req.user._id;
     const otherId = req.params.otherUserId;
+
+    if (!mongoose.Types.ObjectId.isValid(otherId)) {
+      res.status(400);
+      throw new Error("Invalid user ID format");
+    }
 
     const mediaMessages = await Message.find({
       $or: [

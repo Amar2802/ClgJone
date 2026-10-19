@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Notification from "../models/Notification.js";
 
 export const getNotifications = async (req, res, next) => {
@@ -18,6 +19,12 @@ export const getNotifications = async (req, res, next) => {
 export const markNotificationRead = async (req, res, next) => {
   try {
     const notificationId = req.params.id || req.params.notificationId;
+
+    if (!mongoose.Types.ObjectId.isValid(notificationId)) {
+      res.status(400);
+      throw new Error("Invalid notification ID format");
+    }
+
     const notification = await Notification.findOneAndUpdate(
       { _id: notificationId, user: req.user._id },
       { $set: { isRead: true } },

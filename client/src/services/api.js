@@ -17,8 +17,11 @@ async function request(path, options = {}) {
     const errorData = await response.json().catch(() => ({}));
     const details = Array.isArray(errorData.errors)
       ? errorData.errors
-        .map((error) => `${error.field}: ${error.message}`)
-        .join("; ")
+          .map((error) => (error.field ? `${error.field}: ${error.message}` : error.message))
+          .filter(Boolean)
+          .join("; ")
+      : typeof errorData.error === "string"
+      ? errorData.error
       : "";
 
     const errorMessage = [
@@ -28,7 +31,11 @@ async function request(path, options = {}) {
       .filter(Boolean)
       .join(" — ");
 
-    throw new Error(errorMessage);
+    const error = new Error(errorMessage);
+    error.status = response.status;
+    error.data = errorData;
+    error.errors = errorData.errors;
+    throw error;
   }
   return response.json();
 }

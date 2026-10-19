@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Message from "../models/Message.js";
 import User from "../models/User.js";
 import Community from "../models/Community.js";
@@ -11,10 +12,11 @@ const normalizeRoomId = (value) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-const buildMediaPayload = (payload = {}) => {
-  if (!payload.url && !payload.imageUrl) return undefined;
-  const url = payload.url || payload.imageUrl;
-  const mimeType = payload.mimeType || "";
+export const buildMediaPayload = (payload = {}) => {
+  if (!payload || typeof payload !== "object") return undefined;
+  if (!payload.url && !payload.imageUrl && !payload.data) return undefined;
+  const url = payload.url || payload.imageUrl || payload.data;
+  const mimeType = payload.mimeType || payload.type || "";
   const kind =
     payload.kind ||
     (mimeType.startsWith("image/")
@@ -138,21 +140,47 @@ export const getChatMedia = async (req, res, next) => {
 // @access  Private
 export const sendMessage = async (req, res, next) => {
   try {
-    const { receiverId, content, imageUrl, media } = req.body;
+    const receiverId = req.body.receiverId || req.body.recipient;
+    const { content, imageUrl, media } = req.body;
     const senderId = req.user._id;
 
     if (!receiverId) {
       res.status(400);
-      throw new Error("Receiver is required");
+      throw new Error("Receiver ID is required");
     }
 
-    const normalizedMedia = buildMediaPayload(media || { url: imageUrl, kind: "image" });
+    if (!mongoose.Types.ObjectId.isValid(receiverId)) {
+      res.status(400);
+      throw new Error("Invalid receiver ID format");
+    }
+
+    if (receiverId.toString() === senderId.toString()) {
+      res.status(400);
+      throw new Error("You cannot send a message to yourself");
+    }
+
+    const trimmedContent = typeof content === "string" ? content.trim() : "";
+    const normalizedMedia = buildMediaPayload(
+      media || (imageUrl ? { url: imageUrl, kind: "image" } : undefined)
+    );
+
+    if (!trimmedContent && !normalizedMedia) {
+      res.status(400);
+      throw new Error("Message content or media is required");
+    }
+
+    const receiver = await User.findById(receiverId);
+    if (!receiver) {
+      res.status(404);
+      throw new Error("Recipient user not found");
+    }
+
     const message = await Message.create({
       chatType: "personal",
       sender: senderId,
       receiver: receiverId,
-      content: content || "",
-      imageUrl: imageUrl || normalizedMedia?.url || undefined,
+      content: trimmedContent,
+      imageUrl: normalizedMedia?.url || imageUrl || undefined,
       media: normalizedMedia,
     });
 
@@ -174,8 +202,13 @@ export const sendMessage = async (req, res, next) => {
 
     const io = req.app.get("io");
     if (io) {
-      io.to(receiverId.toString()).emit("receive_message", populated.toJSON());
-      io.to(senderId.toString()).emit("receive_message", populated.toJSON());
+      const messageJson = populated.toJSON();
+      io.to(receiverId.toString()).emit("receive_message", messageJson);
+      io.to(senderId.toString()).emit("receive_message", messageJson);
+      io.to(receiverId.toString()).emit("message", messageJson);
+      io.to(senderId.toString()).emit("message", messageJson);
+      io.to(receiverId.toString()).emit("new_message", messageJson);
+      io.to(senderId.toString()).emit("new_message", messageJson);
       io.to(receiverId.toString()).emit("notification", notification.toJSON());
       logger.info(`Personal message emitted from ${senderId} to ${receiverId}`);
     }
@@ -218,21 +251,33 @@ export const sendCommunityMessage = async (req, res, next) => {
       targetRoomId = normalizeRoomId(college);
     }
 
-    const normalizedMedia = buildMediaPayload(media || { url: imageUrl, kind: "image" });
+    const trimmedContent = typeof content === "string" ? content.trim() : "";
+    const normalizedMedia = buildMediaPayload(
+      media || (imageUrl ? { url: imageUrl, kind: "image" } : undefined)
+    );
+
+    if (!trimmedContent && !normalizedMedia) {
+      res.status(400);
+      throw new Error("Message content or media is required");
+    }
+
     const message = await Message.create({
       chatType: "community",
       roomId: targetRoomId,
       sender: senderId,
-      content: content || "",
-      imageUrl: imageUrl || normalizedMedia?.url || undefined,
+      content: trimmedContent,
+      imageUrl: normalizedMedia?.url || imageUrl || undefined,
       media: normalizedMedia,
     });
 
     const populated = await Message.findById(message._id).populate("sender", "name profileImage");
     const io = req.app.get("io");
     if (io) {
-      io.to(`community:${targetRoomId}`).emit("community_message", populated.toJSON());
-      io.to(senderId.toString()).emit("community_message", populated.toJSON());
+      const messageJson = populated.toJSON();
+      io.to(`community:${targetRoomId}`).emit("community_message", messageJson);
+      io.to(`community:${targetRoomId}`).emit("message", messageJson);
+      io.to(`community:${targetRoomId}`).emit("new_message", messageJson);
+      io.to(senderId.toString()).emit("community_message", messageJson);
       logger.info(`Community message emitted in room ${targetRoomId} by ${senderId}`);
     }
 

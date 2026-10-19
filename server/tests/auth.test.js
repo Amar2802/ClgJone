@@ -78,6 +78,81 @@ describe("Auth Controller & Routes", () => {
       expect(res.body).toHaveProperty("token");
       expect(res.body.email).toBe("test@student.edu");
     });
+
+    it("should return 400 if user with email already exists", async () => {
+      findOneSpy.mockResolvedValue({
+        _id: "existing123",
+        email: "test@student.edu",
+      });
+
+      const res = await request(app)
+        .post("/api/auth/signup")
+        .send({
+          name: "Test User",
+          email: "test@student.edu",
+          password: "password123",
+        })
+        .expect(400);
+
+      expect(res.body.message).toContain("already exists");
+    });
+  });
+
+  describe("POST /api/auth/login", () => {
+    it("should fail validation if email is missing", async () => {
+      const res = await request(app)
+        .post("/api/auth/login")
+        .send({ password: "password123" })
+        .expect(400);
+
+      expect(res.body.message).toBe("Validation failed");
+    });
+
+    it("should fail with 401 if user not found", async () => {
+      findOneSpy.mockResolvedValue(null);
+
+      const res = await request(app)
+        .post("/api/auth/login")
+        .send({ email: "unknown@student.edu", password: "password123" })
+        .expect(401);
+
+      expect(res.body.message).toContain("Invalid email or password");
+    });
+
+    it("should return 401 with Google notice if user has no password and has googleId", async () => {
+      findOneSpy.mockResolvedValue({
+        _id: "googleuser123",
+        email: "google@student.edu",
+        googleId: "gid123456",
+        password: "",
+      });
+
+      const res = await request(app)
+        .post("/api/auth/login")
+        .send({ email: "google@student.edu", password: "password123" })
+        .expect(401);
+
+      expect(res.body.message).toContain("Google");
+    });
+
+    it("should succeed with valid email and password", async () => {
+      const mockMatch = jest.fn().mockResolvedValue(true);
+      findOneSpy.mockResolvedValue({
+        _id: "validuser123",
+        name: "Valid User",
+        email: "valid@student.edu",
+        password: "hashedpassword",
+        matchPassword: mockMatch,
+      });
+
+      const res = await request(app)
+        .post("/api/auth/login")
+        .send({ email: "valid@student.edu", password: "correctpassword" })
+        .expect(200);
+
+      expect(res.body).toHaveProperty("token");
+      expect(res.body.email).toBe("valid@student.edu");
+    });
   });
 
   describe("POST /api/auth/forgot-password", () => {

@@ -8,7 +8,7 @@ import { Mail, Lock, ArrowLeft, ShieldCheck } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { api } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
-import { GoogleLogin } from "@react-oauth/google";
+import { GoogleAuthButton } from "@/components/GoogleAuthButton";
 
 const Login = () => {
   const navigate = useNavigate();
@@ -147,12 +147,8 @@ const Login = () => {
           <p className="text-xs text-[#74706A] mb-6">Enter your student credentials to continue</p>
 
           <div className="w-full mb-5 flex justify-center">
-            <GoogleLogin
-              onSuccess={async (credentialResponse) => {
-                if (credentialResponse.credential) {
-                  await handleGoogleAuthSuccess(credentialResponse.credential);
-                }
-              }}
+            <GoogleAuthButton
+              onSuccess={handleGoogleAuthSuccess}
               onError={() => {
                 toast({
                   title: "Google login failed",
@@ -162,7 +158,7 @@ const Login = () => {
               theme="outline"
               size="large"
               text="signin_with"
-              width="100%"
+              width={350}
             />
           </div>
 

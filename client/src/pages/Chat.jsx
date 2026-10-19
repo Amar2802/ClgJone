@@ -53,6 +53,7 @@ const Chat = () => {
   const [otherName, setOtherName] = useState("Chat");
   const [isOtherTyping, setIsOtherTyping] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [isSending, setIsSending] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
 
@@ -187,13 +188,36 @@ const Chat = () => {
     }
 
     const handleNewMessage = (msg) => {
-      if (mode === "community" && msg.communityId === selectedCommunity?._id) {
-        setMessages((prev) => [...prev, msg]);
-      } else if (
-        mode === "personal" &&
-        (getSenderId(msg) === peerId || (getSenderId(msg) === user?._id && msg.recipient === peerId))
-      ) {
-        setMessages((prev) => [...prev, msg]);
+      if (!msg) return;
+
+      if (mode === "community") {
+        const msgRoomId = msg.roomId || msg.communityId;
+        if (msgRoomId === selectedCommunity?._id?.toString()) {
+          setMessages((prev) => {
+            if (prev.some((m) => m._id && msg._id && m._id.toString() === msg._id.toString())) {
+              return prev;
+            }
+            return [...prev, msg];
+          });
+        }
+      } else if (mode === "personal" && peerId) {
+        const msgSenderId = getSenderId(msg)?.toString();
+        const msgReceiverId = (msg.receiver?._id || msg.receiver || msg.recipient)?.toString();
+        const currentUserId = user?._id?.toString();
+        const activePeerId = peerId.toString();
+
+        const isRelevant =
+          (msgSenderId === activePeerId && msgReceiverId === currentUserId) ||
+          (msgSenderId === currentUserId && msgReceiverId === activePeerId);
+
+        if (isRelevant) {
+          setMessages((prev) => {
+            if (prev.some((m) => m._id && msg._id && m._id.toString() === msg._id.toString())) {
+              return prev;
+            }
+            return [...prev, msg];
+          });
+        }
       }
     };
 
@@ -203,16 +227,20 @@ const Chat = () => {
       }
     };
 
+    socket.on("receive_message", handleNewMessage);
     socket.on("message", handleNewMessage);
     socket.on("new_message", handleNewMessage);
+    socket.on("community_message", handleNewMessage);
     socket.on("typing", handleTyping);
 
     return () => {
       if (mode === "community" && selectedCommunity) {
         socket.emit("leave_community", selectedCommunity._id);
       }
+      socket.off("receive_message", handleNewMessage);
       socket.off("message", handleNewMessage);
       socket.off("new_message", handleNewMessage);
+      socket.off("community_message", handleNewMessage);
       socket.off("typing", handleTyping);
     };
   }, [mode, selectedCommunity, peerId, user?._id]);
@@ -223,11 +251,10 @@ const Chat = () => {
   }, [messages, isOtherTyping]);
 
   const send = async () => {
-    if ((!input.trim() && !attachedMedia) || isBlocked) return;
+    if ((!input.trim() && !attachedMedia) || isBlocked || isSending) return;
     const content = input.trim();
-    setInput("");
     const media = attachedMedia;
-    setAttachedMedia(null);
+    setIsSending(true);
 
     try {
       if (mode === "community" && selectedCommunity) {
@@ -235,14 +262,29 @@ const Chat = () => {
           content,
           media,
         });
-        setMessages((prev) => [...prev, res]);
+        setMessages((prev) => {
+          if (prev.some((m) => m._id && res._id && m._id.toString() === res._id.toString())) {
+            return prev;
+          }
+          return [...prev, res];
+        });
+        setInput("");
+        setAttachedMedia(null);
       } else if (mode === "personal" && peerId) {
         const res = await api.post("/api/messages", {
+          receiverId: peerId,
           recipient: peerId,
           content,
           media,
         });
-        setMessages((prev) => [...prev, res]);
+        setMessages((prev) => {
+          if (prev.some((m) => m._id && res._id && m._id.toString() === res._id.toString())) {
+            return prev;
+          }
+          return [...prev, res];
+        });
+        setInput("");
+        setAttachedMedia(null);
       }
     } catch (err) {
       toast({
@@ -250,6 +292,8 @@ const Chat = () => {
         description: err.message || "Failed to send message",
         variant: "destructive",
       });
+    } finally {
+      setIsSending(false);
     }
   };
 
@@ -595,9 +639,13 @@ const Chat = () => {
                             </span>
                           )}
 
-                          {msg.media?.data && (
+                          {(msg.media?.url || msg.media?.data || msg.imageUrl) && (
                             <div className="mb-2 rounded-lg overflow-hidden border border-black/10">
-                              <img src={msg.media.data} alt="attachment" className="max-h-60 w-auto object-cover" />
+                              <img
+                                src={msg.media?.url || msg.media?.data || msg.imageUrl}
+                                alt="attachment"
+                                className="max-h-60 w-auto object-cover"
+                              />
                             </div>
                           )}
 
@@ -692,10 +740,10 @@ const Chat = () => {
                       variant="hero"
                       size="sm"
                       onClick={send}
-                      disabled={!input.trim() && !attachedMedia}
+                      disabled={(!input.trim() && !attachedMedia) || isSending}
                       className="bg-[#C65D3A] text-white hover:bg-[#A94A2D] h-10 px-4 rounded-xl shadow-xs"
                     >
-                      <Send className="w-4 h-4" />
+                      {isSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                     </Button>
                   </div>
                 )}

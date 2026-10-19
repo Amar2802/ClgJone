@@ -1,5 +1,6 @@
 import Community from "../models/Community.js";
 import Message from "../models/Message.js";
+import { buildMediaPayload } from "./messages.js";
 
 // @desc    Create a new community
 // @route   POST /api/communities
@@ -241,3 +242,87 @@ export const leaveCommunity = async (req, res, next) => {
     next(error);
   }
 };
+
+// @desc    Get messages for a specific community
+// @route   GET /api/communities/:id/messages
+// @access  Private
+export const getCommunityMessages = async (req, res, next) => {
+  try {
+    const community = await Community.findById(req.params.id);
+    if (!community) {
+      res.status(404);
+      throw new Error("Community not found");
+    }
+
+    const messages = await Message.find({
+      chatType: "community",
+      roomId: community._id.toString(),
+    })
+      .populate("sender", "name profileImage")
+      .sort({ createdAt: 1 });
+
+    res.json(messages);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Send a message to a specific community
+// @route   POST /api/communities/:id/messages
+// @access  Private
+export const sendCommunityMessageFromCommunityRoute = async (req, res, next) => {
+  try {
+    const { content, imageUrl, media } = req.body;
+    const senderId = req.user._id;
+
+    const trimmedContent = typeof content === "string" ? content.trim() : "";
+    const normalizedMedia = buildMediaPayload(
+      media || (imageUrl ? { url: imageUrl, kind: "image" } : undefined)
+    );
+
+    if (!trimmedContent && !normalizedMedia) {
+      res.status(400);
+      throw new Error("Message content or media is required");
+    }
+
+    const community = await Community.findById(req.params.id);
+    if (!community) {
+      res.status(404);
+      throw new Error("Community not found");
+    }
+
+    const isMember = community.members.some(
+      (mId) => mId.toString() === senderId.toString()
+    );
+    if (!isMember) {
+      res.status(403);
+      throw new Error("You must join this community to send messages");
+    }
+
+    const targetRoomId = community._id.toString();
+
+    const message = await Message.create({
+      chatType: "community",
+      roomId: targetRoomId,
+      sender: senderId,
+      content: trimmedContent,
+      imageUrl: normalizedMedia?.url || imageUrl || undefined,
+      media: normalizedMedia,
+    });
+
+    const populated = await Message.findById(message._id).populate("sender", "name profileImage");
+    const io = req.app.get("io");
+    if (io) {
+      const messageJson = populated.toJSON();
+      io.to(`community:${targetRoomId}`).emit("community_message", messageJson);
+      io.to(`community:${targetRoomId}`).emit("message", messageJson);
+      io.to(`community:${targetRoomId}`).emit("new_message", messageJson);
+      io.to(senderId.toString()).emit("community_message", messageJson);
+    }
+
+    res.status(201).json(populated);
+  } catch (error) {
+    next(error);
+  }
+};
+

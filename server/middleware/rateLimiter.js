@@ -16,6 +16,7 @@ export const authLimiter = rateLimit({
   message: "Too many login/signup attempts, please try again after a minute",
   statusCode: 429,
   handler: limitHandler,
+  skip: () => process.env.NODE_ENV === "test",
   standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
   legacyHeaders: false, // Disable the `X-RateLimit-*` headers
 });
@@ -27,7 +28,7 @@ export const apiLimiter = rateLimit({
   message: "Too many requests from this IP, please try again later",
   statusCode: 429,
   handler: limitHandler,
-  skip: (req) => ["GET", "HEAD", "OPTIONS"].includes(req.method),
+  skip: (req) => process.env.NODE_ENV === "test" || ["GET", "HEAD", "OPTIONS"].includes(req.method),
   standardHeaders: true,
   legacyHeaders: false,
 });

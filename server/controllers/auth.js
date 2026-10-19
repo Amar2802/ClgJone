@@ -44,18 +44,24 @@ export const signup = async (req, res, next) => {
   const { name, email, password, phone } = req.body;
 
   try {
-    const userExists = await User.findOne({ email });
+    const normalizedEmail = (email || "").toLowerCase().trim();
+    const userExists = await User.findOne({ email: normalizedEmail });
 
     if (userExists) {
       res.status(400);
-      throw new Error("User already exists");
+      if (userExists.googleId && !userExists.password) {
+        throw new Error(
+          "This email is registered using Google Sign-In. Please sign in with Google or use Forgot Password to set a password."
+        );
+      }
+      throw new Error("User with this email already exists. Please log in.");
     }
 
     const user = await User.create({
-      name,
-      email,
+      name: (name || "").trim(),
+      email: normalizedEmail,
       password,
-      phone,
+      phone: (phone || "").trim(),
     });
 
     if (user) {
@@ -77,15 +83,30 @@ export const login = async (req, res, next) => {
   const { email, password } = req.body;
 
   try {
-    const user = await User.findOne({ email });
+    const normalizedEmail = (email || "").toLowerCase().trim();
+    const user = await User.findOne({ email: normalizedEmail });
 
-    if (user && (await user.matchPassword(password))) {
-      logger.info(`User logged in: ${user.email}`);
-      res.json(formatAuthResponse(user));
-    } else {
+    if (!user) {
       res.status(401);
       throw new Error("Invalid email or password");
     }
+
+    // Check if account was created via Google without a password
+    if (!user.password && user.googleId) {
+      res.status(401);
+      throw new Error(
+        "This account was created with Google Sign-In. Please sign in using Google."
+      );
+    }
+
+    const isMatch = await user.matchPassword(password);
+    if (!isMatch) {
+      res.status(401);
+      throw new Error("Invalid email or password");
+    }
+
+    logger.info(`User logged in: ${user.email}`);
+    res.json(formatAuthResponse(user));
   } catch (error) {
     next(error);
   }
@@ -106,7 +127,7 @@ export const googleLogin = async (req, res, next) => {
     let email, name, googleId, profileImage;
 
     const googleClientId = process.env.GOOGLE_CLIENT_ID;
-    
+
     if (googleClientId && !googleClientId.startsWith("mock_")) {
       const client = new OAuth2Client(googleClientId);
       const ticket = await client.verifyIdToken({
@@ -114,31 +135,34 @@ export const googleLogin = async (req, res, next) => {
         audience: googleClientId,
       });
       const payload = ticket.getPayload();
-      
+
       if (!payload) {
         res.status(400);
         throw new Error("Google verification failed - empty payload");
       }
 
-      email = payload.email;
+      email = payload.email?.toLowerCase();
       name = payload.name;
       googleId = payload.sub;
       profileImage = payload.picture;
     } else {
-      // Development mock decode
+      // In production, unverified tokens must never be accepted
+      if (process.env.NODE_ENV === "production") {
+        res.status(500);
+        throw new Error("Google authentication is not configured on the server");
+      }
+
+      // Development mock decode only
       const decoded = jwt.decode(token);
-      if (decoded) {
-        email = decoded.email;
-        name = decoded.name || decoded.given_name;
-        googleId = decoded.sub;
-        profileImage = decoded.picture;
+      if (decoded && (decoded.email || decoded.sub)) {
+        email = decoded.email ? decoded.email.toLowerCase() : "google_mock_user@college.edu";
+        name = decoded.name || decoded.given_name || "Google Mock Student";
+        googleId = decoded.sub || "mockgoogle12345";
+        profileImage = decoded.picture || "";
         logger.info(`Google Mock Login: Decoded token directly for ${email}`);
       } else {
-        email = "google_mock_user@college.edu";
-        name = "Google Mock Student";
-        googleId = "mockgoogle12345";
-        profileImage = "";
-        logger.warn("Google Mock Login: Used hardcoded fallback user");
+        res.status(400);
+        throw new Error("Invalid Google token provided");
       }
     }
 
@@ -167,12 +191,11 @@ export const googleLogin = async (req, res, next) => {
           college: "",
           course: "",
           year: "",
-        }
+        },
       });
     }
 
     logger.info(`Google Authentication success for: ${user.email}`);
-
     res.json(formatAuthResponse(user));
   } catch (error) {
     logger.error(`Google authentication error: ${error.message}`);

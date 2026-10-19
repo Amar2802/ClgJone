@@ -29,20 +29,34 @@ const server = http.createServer(app);
 app.use(helmet());
 
 // CORS configuration
-const allowedOrigins = [
+const rawOrigins = [
   process.env.CLIENT_URL,
+  "https://clgjone-client.vercel.app",
   "http://localhost:3000",
   "http://localhost:5173",
 ].filter(Boolean);
 
+const allowedOrigins = Array.from(
+  new Set(
+    rawOrigins.flatMap((o) =>
+      o.split(",").map((s) => s.trim().replace(/\/+$/, "")).filter(Boolean)
+    )
+  )
+);
+
+const isOriginAllowed = (origin) => {
+  if (!origin) return true;
+  const normalizedOrigin = origin.replace(/\/+$/, "");
+  return allowedOrigins.includes(normalizedOrigin) || process.env.NODE_ENV !== "production";
+};
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, etc.)
-      if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV !== "production") {
+      if (isOriginAllowed(origin)) {
         callback(null, true);
       } else {
-        callback(new Error("Not allowed by CORS"));
+        callback(new Error(`Not allowed by CORS: ${origin}`));
       }
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
@@ -57,10 +71,10 @@ const io = new Server(server, {
   pingTimeout: 60000,
   cors: {
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV !== "production") {
+      if (isOriginAllowed(origin)) {
         callback(null, true);
       } else {
-        callback(new Error("Not allowed by CORS"));
+        callback(new Error(`Not allowed by CORS: ${origin}`));
       }
     },
     methods: ["GET", "POST"],

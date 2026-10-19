@@ -8,6 +8,8 @@ import {
   deleteCommunity,
   joinCommunity,
   leaveCommunity,
+  getCommunityMessages,
+  sendCommunityMessageFromCommunityRoute,
 } from "../controllers/community.js";
 
 const router = express.Router();
@@ -25,5 +27,9 @@ router.route("/:id")
 
 router.post("/:id/join", joinCommunity);
 router.post("/:id/leave", leaveCommunity);
+
+// Community Messages routes
+router.get("/:id/messages", getCommunityMessages);
+router.post("/:id/messages", sendCommunityMessageFromCommunityRoute);
 
 export default router;

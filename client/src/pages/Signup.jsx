@@ -8,7 +8,7 @@ import { Mail, Lock, User, ArrowLeft, Phone, ShieldCheck, CheckCircle2 } from "l
 import { useToast } from "@/hooks/use-toast";
 import { api } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
-import { GoogleLogin } from "@react-oauth/google";
+import { GoogleAuthButton } from "@/components/GoogleAuthButton";
 
 const Signup = () => {
   const navigate = useNavigate();
@@ -170,12 +170,8 @@ const Signup = () => {
           <p className="text-xs text-[#74706A] mb-6">Join your campus network to discover roommates and clubs</p>
 
           <div className="w-full mb-5 flex justify-center">
-            <GoogleLogin
-              onSuccess={async (credentialResponse) => {
-                if (credentialResponse.credential) {
-                  await handleGoogleAuthSuccess(credentialResponse.credential);
-                }
-              }}
+            <GoogleAuthButton
+              onSuccess={handleGoogleAuthSuccess}
               onError={() => {
                 toast({
                   title: "Google signup failed",
@@ -185,7 +181,7 @@ const Signup = () => {
               theme="outline"
               size="large"
               text="signup_with"
-              width="100%"
+              width={350}
             />
           </div>
 

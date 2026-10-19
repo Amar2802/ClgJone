@@ -27,6 +27,41 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { StudentVerificationModal } from "@/components/StudentVerificationModal";
 
+const compressImageFile = (file, { maxWidth, maxHeight, quality }) => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = (event) => {
+      const img = new Image();
+      img.src = event.target.result;
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        let width = img.width;
+        let height = img.height;
+
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+        if (height > maxHeight) {
+          width = Math.round((width * maxHeight) / height);
+          height = maxHeight;
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.onerror = (err) => reject(err);
+    };
+    reader.onerror = (err) => reject(err);
+  });
+};
+
 const Profile = () => {
   const navigate = useNavigate();
   const { user: currentUser, updateUser } = useAuth();
@@ -43,6 +78,11 @@ const Profile = () => {
   const [connectionStatus, setConnectionStatus] = useState({ status: "none", connectionId: null });
   const [isSaved, setIsSaved] = useState(false);
   const [connLoading, setConnLoading] = useState(false);
+
+  const coverFileRef = useRef(null);
+  const avatarFileRef = useRef(null);
+  const [bannerUploading, setBannerUploading] = useState(false);
+  const [avatarUploading, setAvatarUploading] = useState(false);
 
   const profileLoadedRef = useRef(false);
   const lastViewIdRef = useRef(viewId);
@@ -165,6 +205,112 @@ const Profile = () => {
     }
   };
 
+  const handleCoverUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      toast({
+        title: "Invalid file",
+        description: "Please select an image file (JPG, PNG, WebP).",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      toast({
+        title: "File too large",
+        description: "Image size must be under 10MB.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setBannerUploading(true);
+    try {
+      const imageUrl = await compressImageFile(file, {
+        maxWidth: 1600,
+        maxHeight: 900,
+        quality: 0.8,
+      });
+
+      const res = await api.post("/api/profile/image", {
+        type: "cover",
+        imageUrl,
+      });
+
+      setProfileUser((prev) => ({ ...prev, coverImage: res.user.coverImage }));
+      updateUser(res.user);
+      toast({
+        title: "Banner updated",
+        description: "Your profile banner has been updated successfully.",
+      });
+    } catch (err) {
+      toast({
+        title: "Upload failed",
+        description: err.message || "Could not update cover banner.",
+        variant: "destructive",
+      });
+    } finally {
+      setBannerUploading(false);
+      if (e.target) e.target.value = "";
+    }
+  };
+
+  const handleAvatarUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      toast({
+        title: "Invalid file",
+        description: "Please select an image file.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      toast({
+        title: "File too large",
+        description: "Image size must be under 10MB.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setAvatarUploading(true);
+    try {
+      const imageUrl = await compressImageFile(file, {
+        maxWidth: 640,
+        maxHeight: 640,
+        quality: 0.82,
+      });
+
+      const res = await api.post("/api/profile/image", {
+        type: "profile",
+        imageUrl,
+      });
+
+      setProfileUser((prev) => ({ ...prev, profileImage: res.user.profileImage }));
+      updateUser(res.user);
+      toast({
+        title: "Photo updated",
+        description: "Your profile photo has been updated successfully.",
+      });
+    } catch (err) {
+      toast({
+        title: "Upload failed",
+        description: err.message || "Could not update profile photo.",
+        variant: "destructive",
+      });
+    } finally {
+      setAvatarUploading(false);
+      if (e.target) e.target.value = "";
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center">
@@ -190,53 +336,106 @@ const Profile = () => {
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-[#242424] pb-16">
       {/* Cover Banner */}
-      <div className="relative h-64 sm:h-72 w-full overflow-hidden bg-[#F1EAE0] border-b border-[#DED7CC]">
+      <div className="relative h-64 sm:h-72 lg:h-80 w-full overflow-hidden bg-gradient-to-r from-[#26364A] via-[#35485E] to-[#1E2B3A] border-b border-[#DED7CC]">
         <img
           src={profileUser.coverImage || defaultCover}
           alt="Profile cover banner"
           className="w-full h-full object-cover"
+          onError={(e) => {
+            e.currentTarget.style.display = "none";
+          }}
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent"></div>
+        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-black/30 pointer-events-none" />
 
-        {/* Back button */}
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="absolute top-5 left-5 z-10 p-2.5 bg-white/90 backdrop-blur-md hover:bg-white text-[#26364A] rounded-xl shadow-xs border border-[#DED7CC] transition-colors"
-          title="Back"
-        >
-          <ArrowLeft className="w-4 h-4" />
-        </button>
-
-        {isOwnProfile && (
+        {/* Top Controls Bar: Back button on left, Update Banner on right */}
+        <div className="absolute top-4 left-4 right-4 sm:top-6 sm:left-6 sm:right-6 z-20 flex items-center justify-between pointer-events-auto">
+          {/* Back button */}
           <button
             type="button"
-            onClick={() => navigate("/edit-profile")}
-            className="absolute bottom-4 right-4 sm:bottom-6 sm:right-6 px-4 py-2 bg-white/90 backdrop-blur-md text-[#26364A] hover:bg-white rounded-xl text-xs font-semibold shadow-xs flex items-center gap-2 border border-[#DED7CC] transition-transform active:scale-95"
+            onClick={() => navigate(-1)}
+            className="p-2.5 bg-white/90 backdrop-blur-md hover:bg-white text-[#26364A] rounded-xl shadow-xs border border-white/40 transition-all hover:scale-105 active:scale-95 flex items-center justify-center"
+            title="Go Back"
           >
-            <Camera className="w-4 h-4 text-[#C65D3A]" />
-            <span>Update Banner</span>
+            <ArrowLeft className="w-4 h-4" />
           </button>
-        )}
+
+          {/* Banner Actions for Own Profile */}
+          {isOwnProfile && (
+            <div className="flex items-center gap-2">
+              <input
+                ref={coverFileRef}
+                type="file"
+                accept="image/*"
+                onChange={handleCoverUpload}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={bannerUploading}
+                onClick={() => coverFileRef.current?.click()}
+                className="px-3.5 py-2 bg-white/95 backdrop-blur-md hover:bg-white text-[#26364A] rounded-xl text-xs font-semibold shadow-sm flex items-center gap-2 border border-white/40 transition-all hover:scale-105 active:scale-95 disabled:opacity-75"
+                title="Change cover banner"
+              >
+                {bannerUploading ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#C65D3A]" />
+                ) : (
+                  <Camera className="w-4 h-4 text-[#C65D3A]" />
+                )}
+                <span>{bannerUploading ? "Updating..." : "Update Banner"}</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Main Profile Content Container */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 -mt-20 relative z-10">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 -mt-16 sm:-mt-20 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           {/* Left Column: Student Bio & Core Actions */}
           <div className="bg-white rounded-2xl p-6 sm:p-7 border border-[#DED7CC] shadow-card flex flex-col items-center text-center">
             {/* Avatar */}
-            <div className="relative w-28 h-28 rounded-2xl overflow-hidden border-4 border-white shadow-card bg-[#FAF7F2] shrink-0 mb-4">
+            <div className="relative group w-28 h-28 rounded-2xl overflow-hidden border-4 border-white shadow-card bg-[#FAF7F2] shrink-0 mb-4">
               {profileUser.profileImage ? (
                 <img
                   src={profileUser.profileImage}
                   alt={profileUser.name}
                   className="w-full h-full object-cover"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
                 />
               ) : (
                 <div className="w-full h-full bg-[#26364A] text-white flex items-center justify-center font-display text-3xl font-bold">
                   {profileUser.name?.[0]?.toUpperCase() || "S"}
                 </div>
+              )}
+
+              {isOwnProfile && (
+                <>
+                  <input
+                    ref={avatarFileRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAvatarUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={avatarUploading}
+                    onClick={() => avatarFileRef.current?.click()}
+                    className="absolute inset-0 bg-black/45 text-white flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-[2px] cursor-pointer"
+                    title="Change profile photo"
+                  >
+                    {avatarUploading ? (
+                      <Loader2 className="w-5 h-5 animate-spin text-white" />
+                    ) : (
+                      <>
+                        <Camera className="w-5 h-5 mb-0.5 text-white" />
+                        <span className="text-[10px] font-semibold text-white">Change</span>
+                      </>
+                    )}
+                  </button>
+                </>
               )}
             </div>
 

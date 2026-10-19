@@ -2409,3 +2409,176 @@ Stack: Error: You cannot send a connection request to yourself
 [2026-10-09 10:25:07:257] [INFO]: Resolving database connection string via OS resolver...
 [2026-10-09 10:25:07:257] [INFO]: User test@student.edu profileCompleted status changed to: true
 [2026-10-09 10:25:07:257] [INFO]: User account deleted: test@student.edu
+[2026-10-09 10:29:19:2919] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:29:19:2919] [INFO]: Server running in development mode on port 5000
+[2026-10-09 10:29:21:2921] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:29:21:2921] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:30:18:3018] [INFO]: Google Authentication success for: devilamar44@gmail.com
+[2026-10-09 10:30:18:3018] [INFO]: Socket connected: mnaZw0jUq73YE5sAAAAB
+[2026-10-09 10:30:18:3018] [INFO]: User 6ac874e2dd57a66933273837 joined room and mapped to socket mnaZw0jUq73YE5sAAAAB
+[2026-10-09 10:31:07:317] [INFO]: User devilamar44@gmail.com profileCompleted status changed to: true
+[2026-10-09 10:32:36:3236] [INFO]: Socket disconnected: mnaZw0jUq73YE5sAAAAB
+[2026-10-09 10:32:36:3236] [INFO]: Removed socket mapping for user 6ac874e2dd57a66933273837
+[2026-10-09 10:34:05:345] [INFO]: Socket connected: vPwqzCkRXNNCrvuCAAAD
+[2026-10-09 10:34:05:345] [INFO]: User 6ac874e2dd57a66933273837 joined room and mapped to socket vPwqzCkRXNNCrvuCAAAD
+[2026-10-09 10:34:05:345] [INFO]: Socket connected: nxT7lJ_vlJnV4jG8AAAF
+[2026-10-09 10:34:05:345] [INFO]: User 6ac874e2dd57a66933273837 joined room and mapped to socket nxT7lJ_vlJnV4jG8AAAF
+[2026-10-09 10:34:10:3410] [INFO]: Socket disconnected: vPwqzCkRXNNCrvuCAAAD
+[2026-10-09 10:34:10:3410] [INFO]: Socket disconnected: nxT7lJ_vlJnV4jG8AAAF
+[2026-10-09 10:34:10:3410] [INFO]: Removed socket mapping for user 6ac874e2dd57a66933273837
+[2026-10-09 10:36:19:3619] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-09 10:36:19:3619] [INFO]: Server running in development mode on port 5000
+[2026-10-09 10:36:22:3622] [INFO]: Successfully resolved database connection URL!
+[2026-10-09 10:36:22:3622] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-09 10:36:26:3626] [INFO]: Socket connected: QJ3CaxaDYbUuHMTqAAAB
+[2026-10-09 10:36:26:3626] [INFO]: User 6ac874e2dd57a66933273837 joined room and mapped to socket QJ3CaxaDYbUuHMTqAAAB
+[2026-10-09 10:36:28:3628] [INFO]: Socket connected: mern879i0fpQ1JWdAAAD
+[2026-10-09 10:36:28:3628] [INFO]: User 6ac874e2dd57a66933273837 joined room and mapped to socket mern879i0fpQ1JWdAAAD
+[2026-10-09 10:36:29:3629] [INFO]: Socket connected: vi_Ox8wxZmsPgGrqAAAF
+[2026-10-09 10:36:29:3629] [INFO]: User 6ac874e2dd57a66933273837 joined room and mapped to socket vi_Ox8wxZmsPgGrqAAAF
+[2026-10-09 10:36:38:3638] [INFO]: Socket disconnected: mern879i0fpQ1JWdAAAD
+[2026-10-09 10:36:38:3638] [INFO]: Socket disconnected: QJ3CaxaDYbUuHMTqAAAB
+[2026-10-09 10:36:38:3638] [INFO]: Socket disconnected: vi_Ox8wxZmsPgGrqAAAF
+[2026-10-09 10:36:38:3638] [INFO]: Removed socket mapping for user 6ac874e2dd57a66933273837
+[2026-10-19 10:03:36:336] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:03:36:336] [INFO]: Server running in development mode on port 5000
+[2026-10-19 10:03:37:337] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:03:37:337] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:03:37:337] [ERROR]: Dynamic DNS resolution failed, attempting fallback: No hosts resolved from nslookup
+[2026-10-19 10:04:07:47] [WARN]: MongoDB connection failed for mongodb://devilamar44_db_user:Amar9569514817@ac-tkt8ial-shard-00-01.pzseo8l.mongodb.net:27017,ac-tkt8ial-shard-00-02.pzseo8l.mongodb.net:27017,ac-tkt8ial-shard-00-00.pzseo8l.mongodb.net:27017/clgjone?authSource=admin&replicaSet=atlas-3p2fxa-shard-0: Could not connect to any servers in your MongoDB Atlas cluster. One common reason is that you're trying to access the database from an IP that isn't whitelisted. Make sure your current IP address is on your Atlas cluster's IP whitelist: https://www.mongodb.com/docs/atlas/security-whitelist/
+[2026-10-19 10:04:07:47] [WARN]: MongoDB connection failed for mongodb+srv://devilamar44_db_user:Amar9569514817@cluster0.vtht7mc.mongodb.net/clgjone?appName=Cluster0: querySrv ECONNREFUSED _mongodb._tcp.cluster0.vtht7mc.mongodb.net
+[2026-10-19 10:04:07:47] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-19 10:06:06:66] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:06:06:66] [INFO]: Server running in development mode on port 5000
+[2026-10-19 10:06:07:67] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:06:07:67] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:06:07:67] [ERROR]: Dynamic DNS resolution failed, attempting fallback: No hosts resolved from nslookup
+[2026-10-19 10:06:37:637] [WARN]: MongoDB connection failed for mongodb://devilamar44_db_user:Amar9569514817@ac-tkt8ial-shard-00-02.pzseo8l.mongodb.net:27017,ac-tkt8ial-shard-00-00.pzseo8l.mongodb.net:27017,ac-tkt8ial-shard-00-01.pzseo8l.mongodb.net:27017/clgjone?authSource=admin&replicaSet=atlas-3p2fxa-shard-0: Could not connect to any servers in your MongoDB Atlas cluster. One common reason is that you're trying to access the database from an IP that isn't whitelisted. Make sure your current IP address is on your Atlas cluster's IP whitelist: https://www.mongodb.com/docs/atlas/security-whitelist/
+[2026-10-19 10:06:37:637] [WARN]: MongoDB connection failed for mongodb+srv://devilamar44_db_user:Amar9569514817@cluster0.vtht7mc.mongodb.net/clgjone?appName=Cluster0: querySrv ECONNREFUSED _mongodb._tcp.cluster0.vtht7mc.mongodb.net
+[2026-10-19 10:06:37:637] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-19 10:09:07:97] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:09:07:97] [INFO]: Server running in development mode on port 5000
+[2026-10-19 10:09:07:97] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:09:07:97] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:09:08:98] [ERROR]: Dynamic DNS resolution failed, attempting fallback: No hosts resolved from nslookup
+[2026-10-19 10:09:38:938] [WARN]: MongoDB connection failed for mongodb://devilamar44_db_user:asdfghjkl@ac-tkt8ial-shard-00-00.pzseo8l.mongodb.net:27017,ac-tkt8ial-shard-00-01.pzseo8l.mongodb.net:27017,ac-tkt8ial-shard-00-02.pzseo8l.mongodb.net:27017/clgjone?authSource=admin&replicaSet=atlas-3p2fxa-shard-0: Could not connect to any servers in your MongoDB Atlas cluster. One common reason is that you're trying to access the database from an IP that isn't whitelisted. Make sure your current IP address is on your Atlas cluster's IP whitelist: https://www.mongodb.com/docs/atlas/security-whitelist/
+[2026-10-19 10:09:38:938] [WARN]: MongoDB connection failed for mongodb+srv://devilamar44_db_user:asdfghjkl@cluster0.vtht7mc.mongodb.net/clgjone?appName=Cluster0: querySrv ECONNREFUSED _mongodb._tcp.cluster0.vtht7mc.mongodb.net
+[2026-10-19 10:09:38:938] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-19 10:10:17:1017] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:10:17:1017] [INFO]: Server running in development mode on port 5000
+[2026-10-19 10:10:17:1017] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:10:17:1017] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:10:17:1017] [ERROR]: Dynamic DNS resolution failed, attempting fallback: No hosts resolved from nslookup
+[2026-10-19 10:10:47:1047] [WARN]: MongoDB connection failed for mongodb://devilamar44_db_user:asdfghjkl@ac-tkt8ial-shard-00-01.pzseo8l.mongodb.net:27017,ac-tkt8ial-shard-00-02.pzseo8l.mongodb.net:27017,ac-tkt8ial-shard-00-00.pzseo8l.mongodb.net:27017/clgjone?authSource=admin&replicaSet=atlas-3p2fxa-shard-0&appName=Cluster0: Could not connect to any servers in your MongoDB Atlas cluster. One common reason is that you're trying to access the database from an IP that isn't whitelisted. Make sure your current IP address is on your Atlas cluster's IP whitelist: https://www.mongodb.com/docs/atlas/security-whitelist/
+[2026-10-19 10:10:47:1047] [WARN]: MongoDB connection failed for mongodb+srv://devilamar44_db_user:asdfghjkl@cluster0.vtht7mc.mongodb.net/clgjone?appName=Cluster0: querySrv ECONNREFUSED _mongodb._tcp.cluster0.vtht7mc.mongodb.net
+[2026-10-19 10:10:47:1047] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-19 10:12:29:1229] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:12:29:1229] [INFO]: Server running in development mode on port 5000
+[2026-10-19 10:12:29:1229] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:12:29:1229] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:12:29:1229] [ERROR]: Dynamic DNS resolution failed, attempting fallback: No hosts resolved from nslookup
+[2026-10-19 10:12:59:1259] [WARN]: MongoDB connection failed for mongodb://devilamar44_db_user:asdfghjkl@ac-tkt8ial-shard-00-00.pzseo8l.mongodb.net:27017,ac-tkt8ial-shard-00-01.pzseo8l.mongodb.net:27017,ac-tkt8ial-shard-00-02.pzseo8l.mongodb.net:27017/clgjone?authSource=admin&replicaSet=atlas-3p2fxa-shard-0&appName=Cluster0: Could not connect to any servers in your MongoDB Atlas cluster. One common reason is that you're trying to access the database from an IP that isn't whitelisted. Make sure your current IP address is on your Atlas cluster's IP whitelist: https://www.mongodb.com/docs/atlas/security-whitelist/
+[2026-10-19 10:12:59:1259] [WARN]: MongoDB connection failed for mongodb+srv://devilamar44_db_user:asdfghjkl@cluster0.vtht7mc.mongodb.net/clgjone?appName=Cluster0: querySrv ECONNREFUSED _mongodb._tcp.cluster0.vtht7mc.mongodb.net
+[2026-10-19 10:12:59:1259] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-19 10:41:32:4132] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:41:32:4132] [INFO]: Server running in development mode on port 5000
+[2026-10-19 10:41:32:4132] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:42:02:422] [WARN]: MongoDB connection failed for mongodb://devilamar44_db_user:asdfghjkl@ac-tkt8ial-shard-00-01.pzseo8l.mongodb.net:27017,ac-tkt8ial-shard-00-02.pzseo8l.mongodb.net:27017,ac-tkt8ial-shard-00-00.pzseo8l.mongodb.net:27017/clgjone?authSource=admin&replicaSet=atlas-3p2fxa-shard-0&appName=Cluster0: Could not connect to any servers in your MongoDB Atlas cluster. One common reason is that you're trying to access the database from an IP that isn't whitelisted. Make sure your current IP address is on your Atlas cluster's IP whitelist: https://www.mongodb.com/docs/atlas/security-whitelist/
+[2026-10-19 10:42:02:422] [INFO]: MongoDB Connected: 127.0.0.1
+[2026-10-19 10:46:33:4633] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:46:33:4633] [INFO]: Server running in development mode on port 5000
+[2026-10-19 10:46:34:4634] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:46:44:4644] [ERROR]: MongoDB connection failed: Could not connect to any servers in your MongoDB Atlas cluster. One common reason is that you're trying to access the database from an IP that isn't whitelisted. Make sure your current IP address is on your Atlas cluster's IP whitelist: https://www.mongodb.com/docs/atlas/security-whitelist/
+[2026-10-19 10:46:45:4645] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:46:45:4645] [INFO]: Server running in development mode on port 5000
+[2026-10-19 10:46:45:4645] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:47:01:471] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:47:01:471] [INFO]: Server running in development mode on port 5000
+[2026-10-19 10:47:02:472] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:47:12:4712] [ERROR]: MongoDB connection failed: Could not connect to any servers in your MongoDB Atlas cluster. One common reason is that you're trying to access the database from an IP that isn't whitelisted. Make sure your current IP address is on your Atlas cluster's IP whitelist: https://www.mongodb.com/docs/atlas/security-whitelist/
+[2026-10-19 10:51:39:5139] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:51:39:5139] [INFO]: Server running in development mode on port 5000
+[2026-10-19 10:51:39:5139] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:51:40:5140] [INFO]: MongoDB Connected: ac-tkt8ial-shard-00-00.pzseo8l.mongodb.net
+[2026-10-19 10:51:56:5156] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:51:56:5156] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:51:57:5157] [INFO]: MongoDB Connected: ac-tkt8ial-shard-00-02.pzseo8l.mongodb.net
+[2026-10-19 10:52:12:5212] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:52:12:5212] [ERROR]: 401 - Not authorized, no token provided - GET /api/users/profile - IP: ::ffff:127.0.0.1 
+Stack: Error: Not authorized, no token provided
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:33:17)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at router.handle (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:175:3)
+    at router (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:47:12)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at trim_prefix (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:328:13)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:286:9
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:860:9
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at E:\CZ\College Zone\server\node_modules\express-rate-limit\dist\index.mjs:825:5
+[2026-10-19 10:52:12:5212] [INFO]: User alex@college.edu profileCompleted status changed to: true
+[2026-10-19 10:52:12:5212] [INFO]: User alex@college.edu profileCompleted status changed to: true
+[2026-10-19 10:52:12:5212] [INFO]: User alex@college.edu profileCompleted status changed to: true
+[2026-10-19 10:52:12:5212] [INFO]: User alex@college.edu profileCompleted status changed to: true
+[2026-10-19 10:52:13:5213] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:52:13:5213] [INFO]: User test@student.edu profileCompleted status changed to: true
+[2026-10-19 10:52:13:5213] [INFO]: User account deleted: test@student.edu
+[2026-10-19 10:52:14:5214] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:52:14:5214] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:52:14:5214] [ERROR]: 400 - You cannot send a connection request to yourself - POST /api/connections/request - IP: ::ffff:127.0.0.1 
+Stack: Error: You cannot send a connection request to yourself
+    at sendConnectionRequest (E:\CZ\College Zone\server\controllers\connections.js:80:13)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:149:13)
+    at Route.dispatch (E:\CZ\College Zone\server\node_modules\express\lib\router\route.js:119:3)
+    at Layer.handle [as handle_request] (E:\CZ\College Zone\server\node_modules\express\lib\router\layer.js:95:5)
+    at E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:284:15
+    at router.process_params (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:346:12)
+    at next (E:\CZ\College Zone\server\node_modules\express\lib\router\index.js:280:10)
+    at protect (E:\CZ\College Zone\server\middleware\auth.js:23:14)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-19 10:52:14:5214] [INFO]: Connection request sent from 6ad5a906c71d36ae37fc48ca to 6ad5a906c71d36ae37fc48cb
+[2026-10-19 10:52:15:5215] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:52:15:5215] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:52:15:5215] [INFO]: User registered: test@student.edu
+[2026-10-19 10:52:15:5215] [INFO]: ---------------- SMTP EMAIL FALLBACK ----------------
+[2026-10-19 10:52:15:5215] [INFO]: To: test@student.edu
+[2026-10-19 10:52:15:5215] [INFO]: Subject: ClgJone Password Recovery Code
+[2026-10-19 10:52:15:5215] [INFO]: Content: Your password recovery code is: 510434. It will expire in 15 minutes.
+[2026-10-19 10:52:15:5215] [INFO]: -----------------------------------------------------
+[2026-10-19 10:52:15:5215] [INFO]: Password reset successfully for user: test@student.edu
+[2026-10-19 10:52:15:5215] [ERROR]: 400 - Invalid verification code - POST /api/auth/reset-password - IP: ::ffff:127.0.0.1 
+Stack: Error: Invalid verification code
+    at resetPassword (E:\CZ\College Zone\server\controllers\auth.js:241:13)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-10-19 10:52:16:5216] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:52:16:5216] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:52:16:5216] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:52:54:5254] [INFO]: Google Authentication success for: devilamar44@gmail.com
+[2026-10-19 10:52:54:5254] [INFO]: Socket connected: wJBmHfYZ1xysn9W3AAAB
+[2026-10-19 10:52:54:5254] [INFO]: User 6ad5a92e2feb7035ccd70f0c joined room and mapped to socket wJBmHfYZ1xysn9W3AAAB
+[2026-10-19 10:53:30:5330] [INFO]: User devilamar44@gmail.com profileCompleted status changed to: true
+[2026-10-19 10:53:53:5353] [INFO]: Socket disconnected: wJBmHfYZ1xysn9W3AAAB
+[2026-10-19 10:53:53:5353] [INFO]: Removed socket mapping for user 6ad5a92e2feb7035ccd70f0c
+[2026-10-19 10:53:54:5354] [INFO]: Socket connected: wlnir9vLb0mNhuQNAAAD
+[2026-10-19 10:53:54:5354] [INFO]: User 6ad5a92e2feb7035ccd70f0c joined room and mapped to socket wlnir9vLb0mNhuQNAAAD
+[2026-10-19 10:53:58:5358] [INFO]: Socket disconnected: wlnir9vLb0mNhuQNAAAD
+[2026-10-19 10:53:58:5358] [INFO]: Removed socket mapping for user 6ad5a92e2feb7035ccd70f0c
+[2026-10-19 10:54:21:5421] [INFO]: Resolving database connection string via OS resolver...
+[2026-10-19 10:54:21:5421] [INFO]: Server running in development mode on port 5000
+[2026-10-19 10:54:21:5421] [INFO]: Successfully resolved database connection URL!
+[2026-10-19 10:54:22:5422] [INFO]: MongoDB Connected: ac-tkt8ial-shard-00-00.pzseo8l.mongodb.net
+[2026-10-19 10:54:30:5430] [INFO]: Socket connected: Mq92uMto8nI6O4JIAAAB
+[2026-10-19 10:54:30:5430] [INFO]: User 6ad5a92e2feb7035ccd70f0c joined room and mapped to socket Mq92uMto8nI6O4JIAAAB
+[2026-10-19 10:54:32:5432] [INFO]: Socket connected: 5Su_niXwO6WNqsAkAAAD
+[2026-10-19 10:54:32:5432] [INFO]: Socket disconnected: 5Su_niXwO6WNqsAkAAAD
+[2026-10-19 11:01:18:118] [INFO]: Socket disconnected: Mq92uMto8nI6O4JIAAAB
+[2026-10-19 11:01:18:118] [INFO]: Removed socket mapping for user 6ad5a92e2feb7035ccd70f0c
+[2026-10-19 11:01:19:119] [INFO]: Socket connected: m_Uxf9v-eSR7HEmYAAAG
+[2026-10-19 11:02:05:25] [INFO]: Socket disconnected: m_Uxf9v-eSR7HEmYAAAG

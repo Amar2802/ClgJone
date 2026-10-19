@@ -54,6 +54,11 @@ async function resolveSrvConnectionString(srvUrl) {
       logger.warn(`TXT lookup failed, using default options: ${txtErr.message}`);
     }
 
+    // Ensure TLS/SSL is preserved for resolved Atlas SRV hosts
+    if (!options.includes("ssl=") && !options.includes("tls=")) {
+      options = options ? `${options}&ssl=true` : "ssl=true";
+    }
+
     const finalQuery = originalQuery ? `${options}&${originalQuery}` : options;
     const directUrl = `mongodb://${credentials}@${hostports}/${dbName}?${finalQuery}`;
     logger.info("Successfully resolved database connection URL!");
@@ -84,60 +89,43 @@ function buildLocalFallbackUri(sourceUri) {
   return `mongodb://127.0.0.1:27017/${dbName}`;
 }
 
+
 const connectDB = async () => {
-  try {
-    const configuredUris = [
-      process.env.MONGO_URL,
-      process.env.MONGO_URI,
-      process.env.MONGO_FALLBACK_URL
-    ].filter(Boolean);
+  const configuredUri = process.env.MONGO_URL || process.env.MONGO_URI;
 
-    const connectionCandidates = [];
-    for (const uri of configuredUris) {
-      const resolvedUri = await resolveSrvConnectionString(uri);
-      if (!connectionCandidates.includes(resolvedUri)) {
-        connectionCandidates.push(resolvedUri);
-      }
-    }
-
-    if (!connectionCandidates.includes(DEFAULT_LOCAL_URI)) {
-      connectionCandidates.push(DEFAULT_LOCAL_URI);
-    }
-
-    if (connectionCandidates.length === 0) {
-      connectionCandidates.push(DEFAULT_LOCAL_URI);
-    }
-
-    let lastError = null;
-
-    for (const candidate of connectionCandidates) {
-      try {
-        const conn = await mongoose.connect(candidate);
-        logger.info(`MongoDB Connected: ${conn.connection.host}`);
-        return conn;
-      } catch (error) {
-        lastError = error;
-        logger.warn(`MongoDB connection failed for ${candidate}: ${error.message}`);
-      }
-    }
-
-    const fallbackFromLast = configuredUris.length > 0 ? buildLocalFallbackUri(configuredUris[0]) : DEFAULT_LOCAL_URI;
-    if (!connectionCandidates.includes(fallbackFromLast)) {
-      try {
-        const conn = await mongoose.connect(fallbackFromLast);
-        logger.info(`MongoDB Connected: ${conn.connection.host}`);
-        return conn;
-      } catch (error) {
-        lastError = error;
-        logger.error(`Fallback MongoDB connection failed for ${fallbackFromLast}: ${error.message}`);
-      }
-    }
-
-    throw lastError || new Error("Unable to connect to MongoDB");
-  } catch (error) {
-    logger.error(`Error connecting to MongoDB: ${error.message}`);
+  if (!configuredUri) {
+    logger.error("Database configuration missing: set MONGO_URL in server/.env");
     process.exit(1);
   }
+
+  try {
+    const connectionUri = await resolveSrvConnectionString(configuredUri);
+
+    const conn = await mongoose.connect(connectionUri, {
+      serverSelectionTimeoutMS: 5000,
+    });
+
+    logger.info(`MongoDB Connected: ${conn.connection.host}`);
+    return conn;
+  } catch (error) {
+    logger.warn(`MongoDB primary connection failed: ${error.message}`);
+
+    // Attempt local fallback if available
+    const fallbackUri = buildLocalFallbackUri(configuredUri);
+    try {
+      logger.info(`Attempting local MongoDB fallback connection (${fallbackUri})...`);
+      const conn = await mongoose.connect(fallbackUri, {
+        serverSelectionTimeoutMS: 3000,
+      });
+      logger.info(`MongoDB Connected (Local Fallback): ${conn.connection.host}`);
+      return conn;
+    } catch (fallbackError) {
+      logger.error(`Local MongoDB fallback connection also failed: ${fallbackError.message}`);
+      logger.error(`MongoDB connection failed: ${error.message}`);
+      process.exit(1);
+    }
+  }
 };
+
 
 export default connectDB;

@@ -260,7 +260,7 @@ const Chat = () => {
       if (mode === "community" && selectedCommunity) {
         const res = await api.post(`/api/communities/${selectedCommunity._id}/messages`, {
           content,
-          media,
+          ...(media ? { media } : {}),
         });
         setMessages((prev) => {
           if (prev.some((m) => m._id && res._id && m._id.toString() === res._id.toString())) {
@@ -275,7 +275,7 @@ const Chat = () => {
           receiverId: peerId,
           recipient: peerId,
           content,
-          media,
+          ...(media ? { media } : {}),
         });
         setMessages((prev) => {
           if (prev.some((m) => m._id && res._id && m._id.toString() === res._id.toString())) {

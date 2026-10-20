@@ -1,18 +1,35 @@
 const BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+
+const AUTH_PATHS = [
+  "/api/auth/login",
+  "/api/auth/signup",
+  "/api/auth/register",
+  "/api/auth/google",
+  "/api/auth/forgot-password",
+  "/api/auth/reset-password",
+];
+
+const isAuthPath = (path = "") =>
+  AUTH_PATHS.some((authPath) => path.startsWith(authPath));
+
 async function request(path, options = {}) {
   const token = localStorage.getItem("token");
   const headers = new Headers(options.headers);
+
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
+
   if (options.body && !(options.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
     options.body = JSON.stringify(options.body);
   }
+
   const response = await fetch(`${BASE_URL}${path}`, {
     ...options,
-    headers
+    headers,
   });
+
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
     const details = Array.isArray(errorData.errors)
@@ -35,32 +52,52 @@ async function request(path, options = {}) {
     error.status = response.status;
     error.data = errorData;
     error.errors = errorData.errors;
+
+    // Dispatch unauthorized event ONLY for authenticated, non-auth endpoints
+    // This prevents wrong credentials on /login or /signup from triggering global logout
+    if (response.status === 401 && token && !isAuthPath(path)) {
+      if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+        window.dispatchEvent(
+          new CustomEvent("auth:unauthorized", {
+            detail: { path, status: response.status },
+          })
+        );
+      }
+    }
+
     throw error;
   }
+
   return response.json();
 }
+
 export const api = {
-  get: (path, options) => request(path, {
-    ...options,
-    method: "GET"
-  }),
-  post: (path, body, options) => request(path, {
-    ...options,
-    method: "POST",
-    body
-  }),
-  put: (path, body, options) => request(path, {
-    ...options,
-    method: "PUT",
-    body
-  }),
-  patch: (path, body, options) => request(path, {
-    ...options,
-    method: "PATCH",
-    body
-  }),
-  delete: (path, options) => request(path, {
-    ...options,
-    method: "DELETE"
-  })
+  get: (path, options) =>
+    request(path, {
+      ...options,
+      method: "GET",
+    }),
+  post: (path, body, options) =>
+    request(path, {
+      ...options,
+      method: "POST",
+      body,
+    }),
+  put: (path, body, options) =>
+    request(path, {
+      ...options,
+      method: "PUT",
+      body,
+    }),
+  patch: (path, body, options) =>
+    request(path, {
+      ...options,
+      method: "PATCH",
+      body,
+    }),
+  delete: (path, options) =>
+    request(path, {
+      ...options,
+      method: "DELETE",
+    }),
 };

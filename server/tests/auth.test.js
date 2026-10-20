@@ -1,5 +1,6 @@
 import { jest } from "@jest/globals";
 import request from "supertest";
+import jwt from "jsonwebtoken";
 import { app, server } from "../server.js";
 import mongoose from "mongoose";
 import User from "../models/User.js";
@@ -7,11 +8,13 @@ import User from "../models/User.js";
 describe("Auth Controller & Routes", () => {
   let findOneSpy;
   let createSpy;
+  let findByIdSpy;
 
   beforeAll(() => {
     // Spy on User model static methods
     findOneSpy = jest.spyOn(User, "findOne");
     createSpy = jest.spyOn(User, "create");
+    findByIdSpy = jest.spyOn(User, "findById");
   });
 
   afterAll(async () => {
@@ -24,6 +27,7 @@ describe("Auth Controller & Routes", () => {
   beforeEach(() => {
     findOneSpy.mockReset();
     createSpy.mockReset();
+    findByIdSpy.mockReset();
   });
 
   describe("POST /api/auth/signup", () => {
@@ -222,6 +226,88 @@ describe("Auth Controller & Routes", () => {
         .expect(400);
 
       expect(res.body.message).toContain("Invalid verification code");
+    });
+  });
+
+  describe("GET /api/auth/me & Token Verification", () => {
+    it("should return 401 if no authorization token is provided", async () => {
+      const res = await request(app).get("/api/auth/me").expect(401);
+      expect(res.body.message).toContain("no token provided");
+    });
+
+    it("should return 401 if token is invalid or malformed", async () => {
+      const res = await request(app)
+        .get("/api/auth/me")
+        .set("Authorization", "Bearer invalid.token.payload")
+        .expect(401);
+
+      expect(res.body.message).toContain("token verification failed");
+    });
+
+    it("should return 401 if token has expired", async () => {
+      const expiredToken = jwt.sign(
+        { id: "mockuserid123" },
+        process.env.JWT_SECRET || "default_test_secret",
+        { expiresIn: "-1s" }
+      );
+
+      const res = await request(app)
+        .get("/api/auth/me")
+        .set("Authorization", `Bearer ${expiredToken}`)
+        .expect(401);
+
+      expect(res.body.message).toContain("token verification failed");
+    });
+
+    it("should return 401 if user in token is not found in database", async () => {
+      const validToken = jwt.sign(
+        { id: "nonexistentuser" },
+        process.env.JWT_SECRET || "default_test_secret",
+        { expiresIn: "30d" }
+      );
+
+      findByIdSpy.mockReturnValue({
+        select: jest.fn().mockResolvedValue(null),
+      });
+
+      const res = await request(app)
+        .get("/api/auth/me")
+        .set("Authorization", `Bearer ${validToken}`)
+        .expect(401);
+
+      expect(res.body.message).toContain("user not found");
+    });
+
+    it("should return authenticated user details with a valid active token", async () => {
+      const validToken = jwt.sign(
+        { id: "mockuserid123" },
+        process.env.JWT_SECRET || "default_test_secret",
+        { expiresIn: "30d" }
+      );
+
+      const mockUser = {
+        _id: "mockuserid123",
+        name: "Test Student",
+        email: "test@student.edu",
+      };
+
+      findByIdSpy.mockReturnValue({
+        select: jest.fn().mockResolvedValue(mockUser),
+      });
+
+      const res = await request(app)
+        .get("/api/auth/me")
+        .set("Authorization", `Bearer ${validToken}`)
+        .expect(200);
+
+      expect(res.body.email).toBe("test@student.edu");
+    });
+  });
+
+  describe("POST /api/auth/logout", () => {
+    it("should return 200 with logged out confirmation message", async () => {
+      const res = await request(app).post("/api/auth/logout").expect(200);
+      expect(res.body.message).toContain("Logged out successfully");
     });
   });
 });

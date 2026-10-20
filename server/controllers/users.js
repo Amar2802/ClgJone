@@ -27,7 +27,9 @@ export const getMe = async (req, res, next) => {
 // @access  Private
 export const getUsers = async (req, res, next) => {
   try {
-    const users = await User.find({ _id: { $ne: req.user._id } }).select("-password");
+    const users = await User.find({ _id: { $ne: req.user._id } })
+      .select("-password")
+      .lean();
     res.json(users);
   } catch (error) {
     next(error);
@@ -53,7 +55,10 @@ export const searchUsers = async (req, res, next) => {
         { "profile.college": { $regex: new RegExp(escaped, "i") } },
         { "profile.course": { $regex: new RegExp(escaped, "i") } },
       ],
-    }).select("-password").limit(20);
+    })
+      .select("-password")
+      .limit(20)
+      .lean();
 
     res.json(users);
   } catch (error) {
@@ -80,7 +85,9 @@ export const getStudyBuddies = async (req, res, next) => {
     const users = await User.find({
       _id: { $ne: req.user._id },
       "profile.college": { $regex: new RegExp("^" + escapedCollege + "$", "i") }
-    }).select("-password");
+    })
+      .select("-password")
+      .lean();
     res.json(users);
   } catch (error) {
     next(error);
@@ -97,7 +104,9 @@ export const getUserById = async (req, res, next) => {
       throw new Error("Invalid user ID format");
     }
 
-    const user = await User.findById(req.params.userId).select("-password");
+    const user = await User.findById(req.params.userId)
+      .select("-password")
+      .lean();
     if (user) {
       res.json(user);
     } else {
@@ -159,7 +168,8 @@ export const getSavedProfiles = async (req, res, next) => {
   try {
     const user = await User.findById(req.user._id)
       .populate("savedProfiles", "-password")
-      .select("savedProfiles");
+      .select("savedProfiles")
+      .lean();
 
     res.json(user?.savedProfiles || []);
   } catch (error) {

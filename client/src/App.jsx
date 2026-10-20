@@ -23,7 +23,20 @@ import Discover from "./pages/Discover";
 import Roommates from "./pages/Roommates";
 import Communities from "./pages/Communities";
 import AppShell from "./components/AppShell";
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 60 * 1000, // 1 minute
+      gcTime: 10 * 60 * 1000, // 10 minutes
+      refetchOnWindowFocus: false, // Prevent jarring refetches on window blur/focus
+      retry: (failureCount, error) => {
+        // Do not retry 4xx errors
+        if (error?.status >= 400 && error?.status < 500) return false;
+        return failureCount < 2;
+      },
+    },
+  },
+});
 const googleClientId = process.env.REACT_APP_GOOGLE_CLIENT_ID || "";
 const App = () => <ErrorBoundary>
     <GoogleOAuthProvider clientId={googleClientId}>

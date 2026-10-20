@@ -1,8 +1,14 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { api } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
+import {
+  useUsersQuery,
+  useConnectionsQuery,
+  useSavedProfilesQuery,
+  useToggleSaveMutation,
+  useConnectionMutation,
+} from "@/hooks/useAppData";
 import {
   Search,
   ShieldCheck,
@@ -39,11 +45,14 @@ const Discover = () => {
   const { user } = useAuth();
   const { toast } = useToast();
 
-  const [loading, setLoading] = useState(true);
-  const [students, setStudents] = useState([]);
-  const [connections, setConnections] = useState({ accepted: [], pendingIncoming: [], pendingOutgoing: [] });
-  const [savedIds, setSavedIds] = useState([]);
   const [actionLoadingId, setActionLoadingId] = useState(null);
+
+  // Cached data queries
+  const { data: students = [], isLoading: loadingStudents } = useUsersQuery();
+  const { data: connections = { accepted: [], pendingIncoming: [], pendingOutgoing: [] } } = useConnectionsQuery();
+  const { data: savedIds = [] } = useSavedProfilesQuery();
+  const toggleSaveMutation = useToggleSaveMutation();
+  const connectionMutation = useConnectionMutation();
 
   // Filters state
   const [searchQuery, setSearchQuery] = useState("");
@@ -53,28 +62,7 @@ const Discover = () => {
   const [onlyRoommateSeekers, setOnlyRoommateSeekers] = useState(false);
   const [showFiltersMobile, setShowFiltersMobile] = useState(false);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        const [usersRes, connRes, savedRes] = await Promise.all([
-          api.get("/api/users").catch(() => []),
-          api.get("/api/connections").catch(() => ({ accepted: [], pendingIncoming: [], pendingOutgoing: [] })),
-          api.get("/api/users/saved").catch(() => []),
-        ]);
-
-        setStudents(usersRes || []);
-        setConnections(connRes || { accepted: [], pendingIncoming: [], pendingOutgoing: [] });
-        setSavedIds((savedRes || []).map((p) => (typeof p === "object" ? p._id : p)));
-      } catch (err) {
-        console.error("Failed to load discovery data:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, [user]);
+  const loading = loadingStudents && students.length === 0;
 
   // Unique colleges for filter dropdown
   const collegeList = useMemo(() => {
@@ -167,11 +155,7 @@ const Discover = () => {
   const handleSendConnection = async (targetUserId) => {
     try {
       setActionLoadingId(targetUserId);
-      const res = await api.post("/api/connections/request", { recipientId: targetUserId });
-      setConnections((prev) => ({
-        ...prev,
-        pendingOutgoing: [...(prev.pendingOutgoing || []), res],
-      }));
+      await connectionMutation.mutateAsync({ action: "request", targetUserId });
       toast({ title: "Request Sent", description: "Connection request has been sent." });
     } catch (err) {
       toast({ title: "Request Failed", description: err.message, variant: "destructive" });
@@ -183,9 +167,7 @@ const Discover = () => {
   const handleUpdateConnection = async (connId, status) => {
     try {
       setActionLoadingId(connId);
-      await api.patch(`/api/connections/${connId}`, { status });
-      const refreshed = await api.get("/api/connections");
-      setConnections(refreshed);
+      await connectionMutation.mutateAsync({ action: "update", connectionId: connId, status });
       toast({ title: status === "accepted" ? "Connection Accepted!" : "Declined" });
     } catch (err) {
       toast({ title: "Update Failed", description: err.message, variant: "destructive" });
@@ -197,9 +179,7 @@ const Discover = () => {
   const handleRemoveConnection = async (connId) => {
     try {
       setActionLoadingId(connId);
-      await api.delete(`/api/connections/${connId}`);
-      const refreshed = await api.get("/api/connections");
-      setConnections(refreshed);
+      await connectionMutation.mutateAsync({ action: "cancel", connectionId: connId });
       toast({ title: "Connection Request Cancelled" });
     } catch (err) {
       toast({ title: "Failed to cancel", description: err.message, variant: "destructive" });
@@ -210,11 +190,11 @@ const Discover = () => {
 
   const handleToggleBookmark = async (targetUserId) => {
     try {
-      const res = await api.post(`/api/users/${targetUserId}/save`);
-      setSavedIds((res.savedProfiles || []).map((p) => (typeof p === "object" ? p._id : p)));
+      const isSaved = savedIds.includes(targetUserId);
+      toggleSaveMutation.mutate(targetUserId);
       toast({
-        title: res.saved ? "Profile Bookmarked" : "Bookmark Removed",
-        description: res.saved ? "Saved to your bookmarks." : "Removed from your bookmarks.",
+        title: !isSaved ? "Profile Bookmarked" : "Bookmark Removed",
+        description: !isSaved ? "Saved to your bookmarks." : "Removed from your bookmarks.",
       });
     } catch (err) {
       toast({ title: "Bookmark action failed", description: err.message, variant: "destructive" });

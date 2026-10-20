@@ -1,8 +1,14 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { api } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
+import {
+  useUsersQuery,
+  useConnectionsQuery,
+  useSavedProfilesQuery,
+  useToggleSaveMutation,
+  useConnectionMutation,
+} from "@/hooks/useAppData";
 import {
   Users,
   ShieldCheck,
@@ -81,11 +87,14 @@ const Roommates = () => {
   const { user } = useAuth();
   const { toast } = useToast();
 
-  const [loading, setLoading] = useState(true);
-  const [candidates, setCandidates] = useState([]);
-  const [connections, setConnections] = useState({ accepted: [], pendingIncoming: [], pendingOutgoing: [] });
-  const [savedIds, setSavedIds] = useState([]);
   const [actionLoadingId, setActionLoadingId] = useState(null);
+
+  // Cached data queries
+  const { data: candidates = [], isLoading: loadingCandidates } = useUsersQuery();
+  const { data: connections = { accepted: [], pendingIncoming: [], pendingOutgoing: [] } } = useConnectionsQuery();
+  const { data: savedIds = [] } = useSavedProfilesQuery();
+  const toggleSaveMutation = useToggleSaveMutation();
+  const connectionMutation = useConnectionMutation();
 
   // Filters
   const [searchArea, setSearchArea] = useState("");
@@ -93,28 +102,7 @@ const Roommates = () => {
   const [selectedSleep, setSelectedSleep] = useState("All");
   const [selectedCleanliness, setSelectedCleanliness] = useState("All");
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        const [usersRes, connRes, savedRes] = await Promise.all([
-          api.get("/api/users").catch(() => []),
-          api.get("/api/connections").catch(() => ({ accepted: [], pendingIncoming: [], pendingOutgoing: [] })),
-          api.get("/api/users/saved").catch(() => []),
-        ]);
-
-        setCandidates(usersRes || []);
-        setConnections(connRes || { accepted: [], pendingIncoming: [], pendingOutgoing: [] });
-        setSavedIds((savedRes || []).map((p) => (typeof p === "object" ? p._id : p)));
-      } catch (err) {
-        console.error("Failed to load roommate data:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, [user]);
+  const loading = loadingCandidates && candidates.length === 0;
 
   // Compatibility ranking and filtering
   const processedRoommates = useMemo(() => {
@@ -174,11 +162,7 @@ const Roommates = () => {
   const handleSendConnection = async (targetUserId) => {
     try {
       setActionLoadingId(targetUserId);
-      const res = await api.post("/api/connections/request", { recipientId: targetUserId });
-      setConnections((prev) => ({
-        ...prev,
-        pendingOutgoing: [...(prev.pendingOutgoing || []), res],
-      }));
+      await connectionMutation.mutateAsync({ action: "request", targetUserId });
       toast({ title: "Connection Request Sent", description: "Waiting for student to accept." });
     } catch (err) {
       toast({ title: "Failed to send request", description: err.message, variant: "destructive" });
@@ -190,9 +174,7 @@ const Roommates = () => {
   const handleUpdateConnection = async (connId, status) => {
     try {
       setActionLoadingId(connId);
-      await api.patch(`/api/connections/${connId}`, { status });
-      const refreshed = await api.get("/api/connections");
-      setConnections(refreshed);
+      await connectionMutation.mutateAsync({ action: "update", connectionId: connId, status });
       toast({ title: status === "accepted" ? "Roommate Connection Accepted!" : "Request Declined" });
     } catch (err) {
       toast({ title: "Action failed", description: err.message, variant: "destructive" });
@@ -204,9 +186,7 @@ const Roommates = () => {
   const handleRemoveConnection = async (connId) => {
     try {
       setActionLoadingId(connId);
-      await api.delete(`/api/connections/${connId}`);
-      const refreshed = await api.get("/api/connections");
-      setConnections(refreshed);
+      await connectionMutation.mutateAsync({ action: "cancel", connectionId: connId });
       toast({ title: "Connection Request Cancelled" });
     } catch (err) {
       toast({ title: "Failed to remove", description: err.message, variant: "destructive" });
@@ -217,11 +197,11 @@ const Roommates = () => {
 
   const handleToggleBookmark = async (targetUserId) => {
     try {
-      const res = await api.post(`/api/users/${targetUserId}/save`);
-      setSavedIds((res.savedProfiles || []).map((p) => (typeof p === "object" ? p._id : p)));
+      const isSaved = savedIds.includes(targetUserId);
+      toggleSaveMutation.mutate(targetUserId);
       toast({
-        title: res.saved ? "Roommate Saved" : "Bookmark Removed",
-        description: res.saved ? "Added to your saved roommates list." : "Removed from saved roommates.",
+        title: !isSaved ? "Roommate Saved" : "Bookmark Removed",
+        description: !isSaved ? "Added to your saved roommates list." : "Removed from saved roommates.",
       });
     } catch (err) {
       toast({ title: "Bookmark failed", description: err.message, variant: "destructive" });

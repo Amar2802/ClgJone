@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
+import { useNotificationsQuery } from "@/hooks/useAppData";
 import { api } from "@/services/api";
 import {
   Home,
@@ -52,7 +53,8 @@ const AppShell = () => {
   const location = useLocation();
   const { user, signOut, loading: authLoading } = useAuth();
 
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const { data: notificationData } = useNotificationsQuery();
+  const unreadNotifications = notificationData?.unreadCount || 0;
   const [showVerifyModal, setShowVerifyModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -69,12 +71,6 @@ const AppShell = () => {
     }
   }, [user, authLoading, navigate]);
 
-  useEffect(() => {
-    if (!user) return;
-    api.get("/api/notifications")
-      .then((data) => setUnreadNotifications(data?.unreadCount || 0))
-      .catch(() => {});
-  }, [user, location.pathname]);
 
   // Close dropdown on click outside
   useEffect(() => {

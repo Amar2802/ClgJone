@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Bell,
@@ -24,6 +23,17 @@ import { Input } from "@/components/ui/input";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
+import {
+  useUsersQuery,
+  useConnectionsQuery,
+  useSavedProfilesQuery,
+  useNotificationsQuery,
+  useEventsQuery,
+  useToggleSaveMutation,
+  useConnectionMutation,
+  QUERY_KEYS,
+} from "@/hooks/useAppData";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -70,12 +80,8 @@ const Dashboard = () => {
     }
   }, [tabParam]);
 
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
-  const [loadingData, setLoadingData] = useState(true);
-  const [profiles, setProfiles] = useState([]);
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [events, setEvents] = useState([]);
   const [eventFilter, setEventFilter] = useState("all");
   const [showCreateEventModal, setShowCreateEventModal] = useState(false);
   const [eventTitle, setEventTitle] = useState("");
@@ -85,12 +91,46 @@ const Dashboard = () => {
   const [eventSubmitting, setEventSubmitting] = useState(false);
   const [showMapModal, setShowMapModal] = useState(false);
   const [showVerifyModal, setShowVerifyModal] = useState(false);
-
-  // Persistent Connection and Saved Profile State
-  const [connections, setConnections] = useState({ accepted: [], pendingIncoming: [], pendingOutgoing: [] });
-  const [savedProfileIds, setSavedProfileIds] = useState([]);
   const [activeConnectionTab, setActiveConnectionTab] = useState("all");
   const [actionLoadingId, setActionLoadingId] = useState(null);
+
+  // Cached data queries
+  const { data: allUsers = [], isLoading: loadingUsers } = useUsersQuery();
+  const { data: notificationData } = useNotificationsQuery();
+  const { data: eventData = [] } = useEventsQuery();
+  const { data: connectionData } = useConnectionsQuery();
+  const { data: savedProfileIds = [] } = useSavedProfilesQuery();
+  const toggleSaveMutation = useToggleSaveMutation();
+  const connectionMutation = useConnectionMutation();
+
+  const connections = connectionData || { accepted: [], pendingIncoming: [], pendingOutgoing: [] };
+  const notifications = notificationData?.notifications || [];
+  const unreadCount = notificationData?.unreadCount || 0;
+  const events = eventData || [];
+
+  const profiles = useMemo(() => {
+    return (allUsers || []).map((candidate) => ({
+      id: candidate._id,
+      user_id: candidate._id,
+      full_name: candidate.name,
+      profileImage: candidate.profileImage || "",
+      college: candidate.profile?.college || "",
+      course: candidate.profile?.course || "",
+      year: candidate.profile?.year || "",
+      sleep_schedule: candidate.preferences?.sleepSchedule || candidate.profile?.sleep_schedule || null,
+      cleanliness: candidate.preferences?.cleanlinessLevel || candidate.profile?.cleanliness || null,
+      study_habits: candidate.preferences?.studyHabits || candidate.profile?.study_habits || null,
+      smoking_drinking: candidate.preferences?.smokingPreference
+        ? `${candidate.preferences.smokingPreference}/${candidate.preferences.drinkingPreference || "Neither"}`
+        : candidate.profile?.smoking_drinking || null,
+      budgetRange: candidate.preferences?.budgetRange || null,
+      preferredLocation: candidate.preferences?.preferredLocation || null,
+      guestPolicy: candidate.preferences?.guestPolicy || null,
+      petsPreference: candidate.preferences?.petsPreference || null,
+    }));
+  }, [allUsers]);
+
+  const isInitialLoading = loadingUsers && profiles.length === 0;
 
   useEffect(() => {
     if (!authLoading) {
@@ -102,68 +142,12 @@ const Dashboard = () => {
     }
   }, [user, authLoading, navigate]);
 
-  useEffect(() => {
-    if (!user) return;
-
-    const load = async () => {
-      try {
-        setLoadingData(true);
-
-        const [allUsers, notificationData, eventData, connectionData, savedData] = await Promise.all([
-          api.get("/api/users"),
-          api.get("/api/notifications").catch(() => ({ notifications: [], unreadCount: 0 })),
-          api.get("/api/events").catch(() => []),
-          api.get("/api/connections").catch(() => ({ accepted: [], pendingIncoming: [], pendingOutgoing: [] })),
-          api.get("/api/users/saved").catch(() => []),
-        ]);
-
-        setProfiles(
-          (allUsers || []).map((candidate) => ({
-            id: candidate._id,
-            user_id: candidate._id,
-            full_name: candidate.name,
-            profileImage: candidate.profileImage || "",
-            college: candidate.profile?.college || "",
-            course: candidate.profile?.course || "",
-            year: candidate.profile?.year || "",
-            sleep_schedule: candidate.preferences?.sleepSchedule || candidate.profile?.sleep_schedule || null,
-            cleanliness: candidate.preferences?.cleanlinessLevel || candidate.profile?.cleanliness || null,
-            study_habits: candidate.preferences?.studyHabits || candidate.profile?.study_habits || null,
-            smoking_drinking: candidate.preferences?.smokingPreference
-              ? `${candidate.preferences.smokingPreference}/${candidate.preferences.drinkingPreference || "Neither"}`
-              : candidate.profile?.smoking_drinking || null,
-            budgetRange: candidate.preferences?.budgetRange || null,
-            preferredLocation: candidate.preferences?.preferredLocation || null,
-            guestPolicy: candidate.preferences?.guestPolicy || null,
-            petsPreference: candidate.preferences?.petsPreference || null,
-          }))
-        );
-
-        setNotifications(notificationData.notifications || []);
-        setUnreadCount(notificationData.unreadCount || 0);
-        setEvents(eventData || []);
-        setConnections(connectionData || { accepted: [], pendingIncoming: [], pendingOutgoing: [] });
-        setSavedProfileIds((savedData || []).map((p) => (typeof p === "object" ? p._id : p)));
-      } catch (error) {
-        console.error("Dashboard load failed:", error);
-      } finally {
-        setLoadingData(false);
-      }
-    };
-
-    load();
-  }, [user]);
-
   const getConnectionInfo = (candidateId) => getConnectionStatus(connections, candidateId);
 
   const handleSendConnection = async (targetUserId) => {
     try {
       setActionLoadingId(targetUserId);
-      const res = await api.post("/api/connections/request", { recipientId: targetUserId });
-      setConnections((prev) => ({
-        ...prev,
-        pendingOutgoing: [...(prev.pendingOutgoing || []), res],
-      }));
+      await connectionMutation.mutateAsync({ action: "request", targetUserId });
       toast({
         title: "Connection Request Sent",
         description: "Your roommate connection request was sent successfully.",
@@ -182,9 +166,7 @@ const Dashboard = () => {
   const handleUpdateConnection = async (connectionId, status) => {
     try {
       setActionLoadingId(connectionId);
-      await api.patch(`/api/connections/${connectionId}`, { status });
-      const refreshed = await api.get("/api/connections");
-      setConnections(refreshed);
+      await connectionMutation.mutateAsync({ action: "update", connectionId, status });
       toast({
         title: status === "accepted" ? "Connection Accepted!" : "Request Declined",
         description: status === "accepted" ? "You are now connected as potential roommates." : "Request removed.",
@@ -203,9 +185,7 @@ const Dashboard = () => {
   const handleRemoveConnection = async (connectionId) => {
     try {
       setActionLoadingId(connectionId);
-      await api.delete(`/api/connections/${connectionId}`);
-      const refreshed = await api.get("/api/connections");
-      setConnections(refreshed);
+      await connectionMutation.mutateAsync({ action: "cancel", connectionId });
       toast({ title: "Connection Removed" });
     } catch (err) {
       toast({
@@ -220,13 +200,20 @@ const Dashboard = () => {
 
   const handleToggleSaveProfile = async (targetUserId) => {
     try {
-      const res = await api.post(`/api/users/${targetUserId}/save`);
-      setSavedProfileIds((res.savedProfiles || []).map((id) => (typeof id === "object" ? id._id : id)));
+      const isSaved = savedProfileIds.includes(targetUserId);
+      toggleSaveMutation.mutate(targetUserId);
       toast({
-        title: res.saved ? "Profile Saved" : "Profile Unsaved",
-        description: res.saved ? "Added to your saved roommate bookmarks." : "Removed from saved bookmarks.",
+        title: !isSaved ? "Profile Saved" : "Profile Unsaved",
+        description: !isSaved ? "Added to your saved roommate bookmarks." : "Removed from saved bookmarks.",
       });
     } catch (err) {
+      toast({
+        title: "Bookmark action failed",
+        description: err.message,
+        variant: "destructive",
+      });
+    }
+  };
       toast({
         title: "Bookmark action failed",
         description: err.message || "Could not save profile.",
@@ -315,7 +302,7 @@ const Dashboard = () => {
   const handleRsvpToggle = async (eventId) => {
     try {
       const updatedEvent = await api.put(`/api/events/${eventId}/rsvp`);
-      setEvents((prev) =>
+      queryClient.setQueryData(QUERY_KEYS.events, (prev = []) =>
         prev.map((evt) => (evt._id === eventId ? updatedEvent : evt))
       );
       toast({
@@ -351,8 +338,7 @@ const Dashboard = () => {
         location: eventLocation,
       });
 
-      const refreshedEvents = await api.get("/api/events");
-      setEvents(refreshedEvents);
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.events });
 
       setEventTitle("");
       setEventDescription("");
@@ -382,7 +368,7 @@ const Dashboard = () => {
     window.history.replaceState({}, "", url);
   };
 
-  if (authLoading || loadingData) {
+  if (authLoading || isInitialLoading) {
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <DashboardSkeleton />
@@ -442,7 +428,7 @@ const Dashboard = () => {
                 TAB 1: OVERVIEW (Hero, Top Matches, Events, Map)
                -------------------------------------------------- */}
             {section === "overview" && (
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+              <div className="space-y-6">
                 {/* Hero / Welcome & Compact Profile Setup Card */}
                 <ProfileCompletionCard
                   userCompletion={userCompletion}
@@ -710,14 +696,14 @@ const Dashboard = () => {
                     </div>
                   </div>
                 </div>
-              </motion.div>
+              </div>
             )}
 
             {/* --------------------------------------------------
                 TAB 2: ROOMMATES
                -------------------------------------------------- */}
             {section === "roommates" && (
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+              <div className="space-y-6">
                 <PageHeader
                   title="Roommate Search"
                   subtitle="Search by student name or college major to find your ideal roommate match."
@@ -865,14 +851,14 @@ const Dashboard = () => {
                     })}
                   </div>
                 )}
-              </motion.div>
+              </div>
             )}
 
             {/* --------------------------------------------------
                 TAB 3: CONNECTIONS
                -------------------------------------------------- */}
             {section === "connections" && (
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+              <div className="space-y-6">
                 <PageHeader
                   title="Roommate Connections"
                   subtitle="Manage your roommate network, pending requests, and saved candidates."
@@ -1138,14 +1124,14 @@ const Dashboard = () => {
                     )}
                   </div>
                 )}
-              </motion.div>
+              </div>
             )}
 
             {/* --------------------------------------------------
                 TAB 4: EVENTS
                -------------------------------------------------- */}
             {section === "events" && (
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+              <div className="space-y-6">
                 <PageHeader
                   title="Campus Events"
                   subtitle="Discover campus meetups, study sessions, and activities hosted by students."
@@ -1199,14 +1185,14 @@ const Dashboard = () => {
                     ))}
                   </div>
                 )}
-              </motion.div>
+              </div>
             )}
 
             {/* --------------------------------------------------
                 TAB 5: CHATS
                -------------------------------------------------- */}
             {section === "chats" && (
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+              <div className="space-y-6">
                 <PageHeader
                   title="Direct Chats"
                   subtitle="Recent contacts and fast access to conversations with peers."
@@ -1255,14 +1241,14 @@ const Dashboard = () => {
                     ))
                   )}
                 </div>
-              </motion.div>
+              </div>
             )}
 
             {/* --------------------------------------------------
                 TAB 6: NOTIFICATIONS
                -------------------------------------------------- */}
             {section === "notifications" && (
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+              <div className="space-y-6">
                 <PageHeader
                   title="Notifications"
                   subtitle="Recent updates on requests, messages, and campus activities."
@@ -1271,9 +1257,12 @@ const Dashboard = () => {
                       variant="outline"
                       size="sm"
                       onClick={async () => {
-                        await api.patch("/api/notifications/read-all");
-                        setUnreadCount(0);
-                        setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
+                        try {
+                          await api.patch("/api/notifications/read-all");
+                          queryClient.invalidateQueries({ queryKey: QUERY_KEYS.notifications });
+                        } catch (err) {
+                          console.error("Failed to mark notifications read:", err);
+                        }
                       }}
                       className="rounded-lg text-xs"
                     >
@@ -1301,11 +1290,12 @@ const Dashboard = () => {
                         }`}
                         onClick={async () => {
                           if (!item.isRead) {
-                            await api.patch(`/api/notifications/${item._id}/read`);
-                            setNotifications((prev) =>
-                              prev.map((entry) => (entry._id === item._id ? { ...entry, isRead: true } : entry))
-                            );
-                            setUnreadCount((prev) => Math.max(prev - 1, 0));
+                            try {
+                              await api.patch(`/api/notifications/${item._id}/read`);
+                              queryClient.invalidateQueries({ queryKey: QUERY_KEYS.notifications });
+                            } catch (err) {
+                              console.error("Failed to mark notification read:", err);
+                            }
                           }
                           if (item.link) navigate(item.link);
                         }}
@@ -1325,14 +1315,14 @@ const Dashboard = () => {
                     ))
                   )}
                 </div>
-              </motion.div>
+              </div>
             )}
 
             {/* --------------------------------------------------
                 TAB 7: PROFILE
                -------------------------------------------------- */}
             {section === "profile" && myProfile && (
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+              <div className="space-y-6">
                 <PageHeader
                   title="Profile Overview"
                   subtitle="Quick summary of your college details, preferences, and account status."
@@ -1409,7 +1399,7 @@ const Dashboard = () => {
                     </div>
                   </div>
                 </div>
-              </motion.div>
+              </div>
             )}
           </section>
         </div>

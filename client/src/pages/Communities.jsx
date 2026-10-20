@@ -1,8 +1,10 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
+import { useCommunitiesQuery, QUERY_KEYS } from "@/hooks/useAppData";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Sparkles,
   Users,
@@ -96,49 +98,44 @@ const Communities = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
 
-  const [loading, setLoading] = useState(true);
-  const [communities, setCommunities] = useState([]);
+  const { data: serverCommunities, isLoading, refetch } = useCommunitiesQuery();
+
+  const [localSeedOverrides, setLocalSeedOverrides] = useState({});
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState(null);
 
-  const fetchCommunities = async () => {
-    try {
-      setLoading(true);
-      const res = await api.get("/api/communities");
-      const list = res.communities || [];
-      if (list.length > 0) {
-        setCommunities(list);
-      } else {
-        // Fallback to sample starter communities
-        setCommunities(sampleDefaultCommunities);
-      }
-    } catch (err) {
-      console.error("Failed to load communities:", err);
-      setCommunities(sampleDefaultCommunities);
-    } finally {
-      setLoading(false);
+  const rawCommunities = useMemo(() => {
+    if (serverCommunities && serverCommunities.length > 0) {
+      return serverCommunities;
     }
-  };
+    return sampleDefaultCommunities;
+  }, [serverCommunities]);
 
-  useEffect(() => {
-    fetchCommunities();
-  }, [user]);
+  const communities = useMemo(() => {
+    return rawCommunities.map((c) => {
+      if (localSeedOverrides[c._id]) {
+        return { ...c, ...localSeedOverrides[c._id] };
+      }
+      return c;
+    });
+  }, [rawCommunities, localSeedOverrides]);
 
   const handleJoinToggle = async (community) => {
     try {
       setActionLoadingId(community._id);
       if (community._id.startsWith("seed_")) {
         // Local state toggle for seed items
-        setCommunities((prev) =>
-          prev.map((c) =>
-            c._id === community._id
-              ? { ...c, isMember: !c.isMember, memberCount: c.isMember ? c.memberCount - 1 : c.memberCount + 1 }
-              : c
-          )
-        );
+        setLocalSeedOverrides((prev) => ({
+          ...prev,
+          [community._id]: {
+            isMember: !community.isMember,
+            memberCount: community.isMember ? (community.memberCount || 1) - 1 : (community.memberCount || 0) + 1,
+          },
+        }));
         toast({
           title: community.isMember ? "Left Community" : "Joined Community!",
           description: `You are ${community.isMember ? "no longer in" : "now a member of"} ${community.name}.`,
@@ -151,7 +148,7 @@ const Communities = () => {
       } else {
         await api.post(`/api/communities/${community._id}/join`);
       }
-      await fetchCommunities();
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.communities });
       toast({
         title: community.isMember ? "Left Community" : "Joined Community!",
         description: `Successfully updated membership for ${community.name}.`,
@@ -251,7 +248,7 @@ const Communities = () => {
       </div>
 
       {/* Communities Directory Grid */}
-      {loading ? (
+      {isLoading && !serverCommunities ? (
         <div className="py-24 text-center space-y-3">
           <Loader2 className="w-8 h-8 text-[#C65D3A] animate-spin mx-auto" />
           <p className="text-sm font-medium text-[#74706A]">Loading campus communities...</p>
@@ -355,7 +352,10 @@ const Communities = () => {
       <CreateCommunityModal
         isOpen={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
-        onCreated={fetchCommunities}
+        onCreated={() => {
+          queryClient.invalidateQueries({ queryKey: QUERY_KEYS.communities });
+          refetch();
+        }}
       />
     </div>
   );

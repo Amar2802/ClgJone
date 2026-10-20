@@ -71,7 +71,8 @@ export const getChatLogs = async (req, res, next) => {
     })
       .populate("sender", "name profileImage")
       .populate("receiver", "name profileImage")
-      .sort({ createdAt: 1 });
+      .sort({ createdAt: 1 })
+      .lean();
 
     res.json(messages);
   } catch (error) {
@@ -96,7 +97,8 @@ export const getCommunityChatLogs = async (req, res, next) => {
       roomId,
     })
       .populate("sender", "name profileImage")
-      .sort({ createdAt: 1 });
+      .sort({ createdAt: 1 })
+      .lean();
 
     res.json({
       roomId,

@@ -21,6 +21,8 @@ import { getSocket } from "@/utils/socket";
 import { CreateCommunityModal } from "@/components/CreateCommunityModal";
 import { EditCommunityModal } from "@/components/EditCommunityModal";
 import { useToast } from "@/hooks/use-toast";
+import { useUsersQuery, useCommunitiesQuery, QUERY_KEYS } from "@/hooks/useAppData";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -64,12 +66,13 @@ const Chat = () => {
   const [reportReason, setReportReason] = useState("");
   const [isBlocked, setIsBlocked] = useState(false);
 
-  // Dynamic Communities state
-  const [communities, setCommunities] = useState([]);
+  // Dynamic Communities & Contacts state from shared queries
+  const queryClient = useQueryClient();
+  const { data: contacts = [] } = useUsersQuery();
+  const { data: communities = [] } = useCommunitiesQuery();
   const [selectedCommunity, setSelectedCommunity] = useState(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
-  const [contacts, setContacts] = useState([]);
 
   const chatMenuRef = useRef(null);
   const bottomRef = useRef(null);
@@ -86,36 +89,15 @@ const Chat = () => {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Fetch contacts
+  // Sync selected community whenever communities list or URL param changes
   useEffect(() => {
-    if (!user) return;
-    api.get("/api/users")
-      .then((data) => setContacts(data || []))
-      .catch((err) => console.error("Failed to load contacts:", err));
-  }, [user]);
-
-  // Fetch Communities
-  const fetchCommunities = useCallback(async () => {
-    if (!user) return;
-    try {
-      const res = await api.get("/api/communities");
-      const list = res.communities || [];
-      setCommunities(list);
-
-      if (list.length > 0) {
-        let active = list.find((c) => c._id === communityIdParam) || list[0];
-        setSelectedCommunity(active);
-      } else {
-        setSelectedCommunity(null);
-      }
-    } catch (err) {
-      console.error("Failed to load communities:", err);
+    if (communities.length > 0) {
+      const active = communities.find((c) => c._id === communityIdParam) || communities[0];
+      setSelectedCommunity(active);
+    } else {
+      setSelectedCommunity(null);
     }
-  }, [user, communityIdParam]);
-
-  useEffect(() => {
-    fetchCommunities();
-  }, [fetchCommunities]);
+  }, [communities, communityIdParam]);
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
@@ -869,7 +851,7 @@ const Chat = () => {
         isOpen={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
         onCreated={() => {
-          fetchCommunities();
+          queryClient.invalidateQueries({ queryKey: QUERY_KEYS.communities });
         }}
       />
       <EditCommunityModal
@@ -877,7 +859,7 @@ const Chat = () => {
         onClose={() => setIsEditOpen(false)}
         community={selectedCommunity}
         onUpdated={() => {
-          fetchCommunities();
+          queryClient.invalidateQueries({ queryKey: QUERY_KEYS.communities });
         }}
       />
     </div>

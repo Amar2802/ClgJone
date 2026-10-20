@@ -47,19 +47,21 @@ export const getCommunities = async (req, res, next) => {
   try {
     const communities = await Community.find()
       .populate("creator", "name profileImage email")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
+    const currentUserId = req.user._id.toString();
     const formatted = communities.map((comm) => {
-      const isMember = comm.members.some(
-        (mId) => mId.toString() === req.user._id.toString()
+      const isMember = (comm.members || []).some(
+        (mId) => mId.toString() === currentUserId
       );
-      const isCreator = comm.creator?._id?.toString() === req.user._id.toString();
+      const isCreator = comm.creator?._id?.toString() === currentUserId;
 
       return {
-        ...comm.toObject(),
+        ...comm,
         isMember,
         isCreator,
-        memberCount: comm.members.length,
+        memberCount: (comm.members || []).length,
       };
     });
 
@@ -81,24 +83,26 @@ export const getCommunityById = async (req, res, next) => {
 
     const community = await Community.findById(req.params.id)
       .populate("creator", "name profileImage email")
-      .populate("members", "name profileImage email");
+      .populate("members", "name profileImage email")
+      .lean();
 
     if (!community) {
       res.status(404);
       throw new Error("Community not found");
     }
 
-    const isMember = community.members.some(
-      (m) => m._id.toString() === req.user._id.toString()
+    const currentUserId = req.user._id.toString();
+    const isMember = (community.members || []).some(
+      (m) => (m._id || m).toString() === currentUserId
     );
-    const isCreator = community.creator?._id?.toString() === req.user._id.toString();
+    const isCreator = community.creator?._id?.toString() === currentUserId;
 
     res.json({
       community: {
-        ...community.toObject(),
+        ...community,
         isMember,
         isCreator,
-        memberCount: community.members.length,
+        memberCount: (community.members || []).length,
       },
     });
   } catch (error) {
@@ -290,7 +294,8 @@ export const getCommunityMessages = async (req, res, next) => {
       roomId: community._id.toString(),
     })
       .populate("sender", "name profileImage")
-      .sort({ createdAt: 1 });
+      .sort({ createdAt: 1 })
+      .lean();
 
     res.json(messages);
   } catch (error) {

@@ -32,7 +32,8 @@ export const getConnections = async (req, res, next) => {
     const connections = await Connection.find(query)
       .populate("requester", "name email profileImage profile preferences")
       .populate("recipient", "name email profileImage profile preferences")
-      .sort({ updatedAt: -1 });
+      .sort({ updatedAt: -1 })
+      .lean();
 
     const accepted = [];
     const pendingIncoming = [];
@@ -308,7 +309,7 @@ export const getConnectionStatus = async (req, res, next) => {
         { requester: userId, recipient: targetUserId },
         { requester: targetUserId, recipient: userId },
       ],
-    });
+    }).lean();
 
     if (!connection) {
       return res.json({ status: "none", connectionId: null });

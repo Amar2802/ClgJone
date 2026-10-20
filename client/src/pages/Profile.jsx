@@ -1,7 +1,9 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
+import { useSavedProfilesQuery, useToggleSaveMutation, QUERY_KEYS } from "@/hooks/useAppData";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Loader2,
   Bookmark,
@@ -26,6 +28,26 @@ import {
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { StudentVerificationModal } from "@/components/StudentVerificationModal";
+
+const calculateCompletion = (u) => {
+  if (!u) return 0;
+  let score = 0;
+  if (u.profileImage) score += 10;
+  const basic = [u.name, u.age, u.gender, u.profile?.college, u.profile?.course, u.profile?.year, u.city, u.state];
+  score += Math.round((basic.filter(Boolean).length / basic.length) * 25);
+  if (u.bio) score += 5;
+  if (u.interests?.length) score += 5;
+  if (u.hobbies?.length || u.languages?.length) score += 5;
+  const prefs = [
+    u.preferences?.budgetRange, u.preferences?.preferredLocation, u.preferences?.moveInDate,
+    u.preferences?.smokingPreference, u.preferences?.drinkingPreference, u.preferences?.cleanlinessLevel,
+    u.preferences?.sleepSchedule, u.preferences?.studyHabits, u.preferences?.guestPolicy, u.preferences?.petsPreference
+  ];
+  score += Math.round((prefs.filter(Boolean).length / prefs.length) * 30);
+  if (u.socialLinks?.linkedin || u.socialLinks?.instagram || u.socialLinks?.portfolio) score += 10;
+  if (u.verificationStatus === "verified") score += 10;
+  return Math.min(score, 100);
+};
 
 const compressImageFile = (file, { maxWidth, maxHeight, quality }) => {
   return new Promise((resolve, reject) => {
@@ -66,18 +88,26 @@ const Profile = () => {
   const navigate = useNavigate();
   const { user: currentUser, updateUser } = useAuth();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const viewId = searchParams.get("id");
 
-  const [loading, setLoading] = useState(true);
-  const [profileUser, setProfileUser] = useState(null);
-  const [completion, setCompletion] = useState(0);
-  const [showVerifyModal, setShowVerifyModal] = useState(false);
   const isOwnProfile = !viewId || viewId === currentUser?._id;
+  const [profileUser, setProfileUser] = useState(() => (isOwnProfile ? currentUser : null));
+  const [loading, setLoading] = useState(() => (isOwnProfile ? !currentUser : true));
+  const [completion, setCompletion] = useState(() => (isOwnProfile && currentUser ? calculateCompletion(currentUser) : 0));
+  const [showVerifyModal, setShowVerifyModal] = useState(false);
 
   const [connectionStatus, setConnectionStatus] = useState({ status: "none", connectionId: null });
-  const [isSaved, setIsSaved] = useState(false);
   const [connLoading, setConnLoading] = useState(false);
+
+  const { data: savedProfiles = [] } = useSavedProfilesQuery();
+  const toggleSave = useToggleSaveMutation();
+
+  const isSaved = useMemo(() => {
+    if (isOwnProfile || !viewId) return false;
+    return savedProfiles.some((p) => (p._id || p) === viewId);
+  }, [savedProfiles, isOwnProfile, viewId]);
 
   const coverFileRef = useRef(null);
   const avatarFileRef = useRef(null);
@@ -86,6 +116,17 @@ const Profile = () => {
 
   const profileLoadedRef = useRef(false);
   const lastViewIdRef = useRef(viewId);
+
+  // Sync if currentUser updates and it's own profile
+  useEffect(() => {
+    if (isOwnProfile && currentUser) {
+      if (!profileUser || profileUser._id !== currentUser._id) {
+        setProfileUser(currentUser);
+        setCompletion(calculateCompletion(currentUser));
+        setLoading(false);
+      }
+    }
+  }, [isOwnProfile, currentUser, profileUser]);
 
   useEffect(() => {
     if (lastViewIdRef.current !== viewId) {
@@ -97,7 +138,9 @@ const Profile = () => {
     profileLoadedRef.current = true;
 
     const fetchProfile = async () => {
-      setLoading(true);
+      if (!profileUser) {
+        setLoading(true);
+      }
       try {
         if (isOwnProfile) {
           const res = await api.get("/api/profile");
@@ -105,34 +148,13 @@ const Profile = () => {
           setCompletion(res.completionPercentage);
           updateUser(res.user);
         } else {
-          const [userRes, connData, savedList] = await Promise.all([
+          const [userRes, connData] = await Promise.all([
             api.get(`/api/users/${viewId}`),
             api.get(`/api/connections/status/${viewId}`).catch(() => ({ status: "none", connectionId: null })),
-            api.get("/api/users/saved").catch(() => []),
           ]);
           setProfileUser(userRes);
           setConnectionStatus(connData || { status: "none", connectionId: null });
-          setIsSaved((savedList || []).some((p) => (p._id || p) === viewId));
-
-          const calculateCompletionLocal = (u) => {
-            let score = 0;
-            if (u.profileImage) score += 10;
-            const basic = [u.name, u.age, u.gender, u.profile?.college, u.profile?.course, u.profile?.year, u.city, u.state];
-            score += Math.round((basic.filter(Boolean).length / basic.length) * 25);
-            if (u.bio) score += 5;
-            if (u.interests?.length) score += 5;
-            if (u.hobbies?.length || u.languages?.length) score += 5;
-            const prefs = [
-              u.preferences?.budgetRange, u.preferences?.preferredLocation, u.preferences?.moveInDate,
-              u.preferences?.smokingPreference, u.preferences?.drinkingPreference, u.preferences?.cleanlinessLevel,
-              u.preferences?.sleepSchedule, u.preferences?.studyHabits, u.preferences?.guestPolicy, u.preferences?.petsPreference
-            ];
-            score += Math.round((prefs.filter(Boolean).length / prefs.length) * 30);
-            if (u.socialLinks?.linkedin || u.socialLinks?.instagram || u.socialLinks?.portfolio) score += 10;
-            if (u.verificationStatus === "verified") score += 10;
-            return Math.min(score, 100);
-          };
-          setCompletion(calculateCompletionLocal(userRes));
+          setCompletion(calculateCompletion(userRes));
         }
       } catch (err) {
         console.error("Failed to load profile:", err);
@@ -149,13 +171,14 @@ const Profile = () => {
     if (currentUser) {
       fetchProfile();
     }
-  }, [viewId, currentUser, isOwnProfile, toast, updateUser]);
+  }, [viewId, currentUser, isOwnProfile, toast, updateUser, profileUser]);
 
   const handleSendConnection = async () => {
     try {
       setConnLoading(true);
       const res = await api.post("/api/connections/request", { recipientId: viewId });
       setConnectionStatus({ status: "pending_sent", connectionId: res._id });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections });
       toast({ title: "Connection Request Sent", description: "Request is now pending." });
     } catch (err) {
       toast({ title: "Failed to send request", description: err.message, variant: "destructive" });
@@ -169,6 +192,7 @@ const Profile = () => {
       setConnLoading(true);
       await api.patch(`/api/connections/${connectionStatus.connectionId}`, { status });
       setConnectionStatus((prev) => ({ ...prev, status }));
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections });
       toast({
         title: status === "accepted" ? "Connection Accepted!" : "Connection Declined",
       });
@@ -184,6 +208,7 @@ const Profile = () => {
       setConnLoading(true);
       await api.delete(`/api/connections/${connectionStatus.connectionId}`);
       setConnectionStatus({ status: "none", connectionId: null });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections });
       toast({ title: "Request Cancelled" });
     } catch (err) {
       toast({ title: "Failed to cancel", description: err.message, variant: "destructive" });
@@ -192,17 +217,19 @@ const Profile = () => {
     }
   };
 
-  const handleToggleBookmark = async () => {
-    try {
-      const res = await api.post(`/api/users/${viewId}/save`);
-      setIsSaved(res.saved);
-      toast({
-        title: res.saved ? "Profile Saved" : "Bookmark Removed",
-        description: res.saved ? "Added to your saved bookmarks." : "Removed from bookmarks.",
-      });
-    } catch (err) {
-      toast({ title: "Failed to bookmark", description: err.message, variant: "destructive" });
-    }
+  const handleToggleBookmark = () => {
+    if (!viewId) return;
+    toggleSave.mutate(viewId, {
+      onSuccess: (res) => {
+        toast({
+          title: res.saved ? "Profile Saved" : "Bookmark Removed",
+          description: res.saved ? "Added to your saved bookmarks." : "Removed from bookmarks.",
+        });
+      },
+      onError: (err) => {
+        toast({ title: "Failed to bookmark", description: err.message, variant: "destructive" });
+      },
+    });
   };
 
   const handleCoverUpload = async (e) => {
@@ -311,10 +338,13 @@ const Profile = () => {
     }
   };
 
-  if (loading) {
+  if (loading && !profileUser) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-[#C65D3A] animate-spin" />
+      <div className="min-h-screen bg-[#FAF7F2] pb-16 animate-pulse">
+        <div className="h-64 sm:h-72 lg:h-80 w-full bg-[#E5DFD5]" />
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-20 sm:-mt-24 relative z-10 space-y-8">
+          <div className="bg-white rounded-3xl border border-[#DED7CC] p-6 sm:p-8 h-56" />
+        </div>
       </div>
     );
   }

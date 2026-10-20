@@ -44,7 +44,8 @@ export const getEvents = async (req, res, next) => {
 
     const events = await Event.find({ college })
       .populate("organizer", "name")
-      .sort({ date: 1 });
+      .sort({ date: 1 })
+      .lean();
 
     res.json(events);
   } catch (error) {

@@ -62,7 +62,7 @@ export const getChatLogs = async (req, res, next) => {
       throw new Error("Invalid user ID format");
     }
 
-    const messages = await Message.find({
+    const query = Message.find({
       chatType: "personal",
       $or: [
         { sender: userId, receiver: otherUserId },
@@ -71,8 +71,9 @@ export const getChatLogs = async (req, res, next) => {
     })
       .populate("sender", "name profileImage")
       .populate("receiver", "name profileImage")
-      .sort({ createdAt: 1 })
-      .lean();
+      .sort({ createdAt: 1 });
+
+    const messages = typeof query?.lean === "function" ? await query.lean() : await query;
 
     res.json(messages);
   } catch (error) {
@@ -92,13 +93,14 @@ export const getCommunityChatLogs = async (req, res, next) => {
     }
 
     const roomId = normalizeRoomId(college);
-    const messages = await Message.find({
+    const query = Message.find({
       chatType: "community",
       roomId,
     })
       .populate("sender", "name profileImage")
-      .sort({ createdAt: 1 })
-      .lean();
+      .sort({ createdAt: 1 });
+
+    const messages = typeof query?.lean === "function" ? await query.lean() : await query;
 
     res.json({
       roomId,

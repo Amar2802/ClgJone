@@ -103,10 +103,10 @@ const Dashboard = () => {
   const toggleSaveMutation = useToggleSaveMutation();
   const connectionMutation = useConnectionMutation();
 
-  const connections = connectionData || { accepted: [], pendingIncoming: [], pendingOutgoing: [] };
-  const notifications = notificationData?.notifications || [];
+  const connections = useMemo(() => connectionData || { accepted: [], pendingIncoming: [], pendingOutgoing: [] }, [connectionData]);
+  const notifications = useMemo(() => notificationData?.notifications || [], [notificationData]);
   const unreadCount = notificationData?.unreadCount || 0;
-  const events = eventData || [];
+  const events = useMemo(() => eventData || [], [eventData]);
 
   const profiles = useMemo(() => {
     return (allUsers || []).map((candidate) => ({
@@ -210,13 +210,6 @@ const Dashboard = () => {
       toast({
         title: "Bookmark action failed",
         description: err.message,
-        variant: "destructive",
-      });
-    }
-  };
-      toast({
-        title: "Bookmark action failed",
-        description: err.message || "Could not save profile.",
         variant: "destructive",
       });
     }

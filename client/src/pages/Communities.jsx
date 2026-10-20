@@ -1,6 +1,5 @@
 import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
 import { useCommunitiesQuery, QUERY_KEYS } from "@/hooks/useAppData";
@@ -96,7 +95,6 @@ const sampleDefaultCommunities = [
 
 const Communities = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 

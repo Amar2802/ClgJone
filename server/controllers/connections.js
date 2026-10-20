@@ -29,11 +29,12 @@ export const getConnections = async (req, res, next) => {
       query.status = status;
     }
 
-    const connections = await Connection.find(query)
+    const queryExec = Connection.find(query)
       .populate("requester", "name email profileImage profile preferences")
       .populate("recipient", "name email profileImage profile preferences")
-      .sort({ updatedAt: -1 })
-      .lean();
+      .sort({ updatedAt: -1 });
+
+    const connections = typeof queryExec?.lean === "function" ? await queryExec.lean() : await queryExec;
 
     const accepted = [];
     const pendingIncoming = [];
@@ -304,12 +305,13 @@ export const getConnectionStatus = async (req, res, next) => {
       return res.json({ status: "self", connectionId: null });
     }
 
-    const connection = await Connection.findOne({
+    const query = Connection.findOne({
       $or: [
         { requester: userId, recipient: targetUserId },
         { requester: targetUserId, recipient: userId },
       ],
-    }).lean();
+    });
+    const connection = typeof query?.lean === "function" ? await query.lean() : await query;
 
     if (!connection) {
       return res.json({ status: "none", connectionId: null });

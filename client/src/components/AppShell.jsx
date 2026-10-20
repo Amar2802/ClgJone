@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { useNotificationsQuery } from "@/hooks/useAppData";
-import { api } from "@/services/api";
 import {
   Home,
   Compass,

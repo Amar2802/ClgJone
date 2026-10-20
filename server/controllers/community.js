@@ -289,13 +289,14 @@ export const getCommunityMessages = async (req, res, next) => {
       throw new Error("Community not found");
     }
 
-    const messages = await Message.find({
+    const query = Message.find({
       chatType: "community",
       roomId: community._id.toString(),
     })
       .populate("sender", "name profileImage")
-      .sort({ createdAt: 1 })
-      .lean();
+      .sort({ createdAt: 1 });
+
+    const messages = typeof query?.lean === "function" ? await query.lean() : await query;
 
     res.json(messages);
   } catch (error) {

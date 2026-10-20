@@ -99,6 +99,15 @@ const Signup = () => {
     }
   };
 
+  if (authLoading && localStorage.getItem("token")) {
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] flex flex-col items-center justify-center p-4">
+        <div className="w-8 h-8 border-4 border-[#C65D3A] border-t-transparent rounded-full animate-spin mb-3" />
+        <p className="text-sm font-medium text-[#74706A]">Checking session...</p>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-[#242424] flex">
       {/* Left Editorial Visual Section */}

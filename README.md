@@ -1,6 +1,6 @@
-# College Zone (ClgJone) 🎓
+ClgJone🎓
 
-> A modern, full-stack campus lifestyle platform connecting college students with compatible roommates, peer communities, campus events, and an interactive AI campus companion.
+A modern, full-stack campus lifestyle platform connecting college students with compatible roommates, peer communities, campus events, and an interactive AI campus companion.
 
 [![React](https://img.shields.io/badge/React-18.3.1-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![Node.js](https://img.shields.io/badge/Node.js-20+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)

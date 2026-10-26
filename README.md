@@ -1,4 +1,4 @@
-# ClgJone🎓
+# College Zone (ClgJone) 🎓
 
 A modern, full-stack campus lifestyle platform connecting college students with compatible roommates, peer communities, campus events, and an interactive AI campus companion.
 

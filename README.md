@@ -35,7 +35,7 @@ A modern, full-stack campus lifestyle platform connecting college students with 
 
 ## 🌟 Overview
 
-**College Zone (ClgJone)** solves the challenge of finding trustworthy college roommates, study partners, and campus clubs. By combining lifestyle-preference matching algorithms, institutional `.edu` student verification, real-time messaging, and **Flux AI**, College Zone creates a verified, safe, and engaging ecosystem for university life.
+**ClgJone** solves the challenge of finding trustworthy college roommates, study partners, and campus clubs. By combining lifestyle-preference matching algorithms, institutional `.edu` student verification, real-time messaging, and **Flux AI**, College Zone creates a verified, safe, and engaging ecosystem for university life.
 
 Deployed using a high-availability decoupled architecture:
 - **Frontend:** [Vercel](https://vercel.com/) (Single Page Application with TanStack Query caching & optimistic UI)
@@ -115,7 +115,7 @@ Deployed using a high-availability decoupled architecture:
 ## 📂 Directory Structure
 
 ```plaintext
-College-Zone/
+ClgJone/
 ├── client/                          # React Frontend
 │   ├── public/                      # Static assets & index.html
 │   ├── src/

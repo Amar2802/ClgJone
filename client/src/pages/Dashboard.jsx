@@ -29,6 +29,7 @@ import {
   useSavedProfilesQuery,
   useNotificationsQuery,
   useEventsQuery,
+  useStatsQuery,
   useToggleSaveMutation,
   useConnectionMutation,
   QUERY_KEYS,
@@ -100,6 +101,7 @@ const Dashboard = () => {
   const { data: eventData = [] } = useEventsQuery();
   const { data: connectionData } = useConnectionsQuery();
   const { data: savedProfileIds = [] } = useSavedProfilesQuery();
+  const { data: stats } = useStatsQuery();
   const toggleSaveMutation = useToggleSaveMutation();
   const connectionMutation = useConnectionMutation();
 
@@ -145,6 +147,7 @@ const Dashboard = () => {
   const getConnectionInfo = (candidateId) => getConnectionStatus(connections, candidateId);
 
   const handleSendConnection = async (targetUserId) => {
+    if (!targetUserId || actionLoadingId) return;
     try {
       setActionLoadingId(targetUserId);
       await connectionMutation.mutateAsync({ action: "request", targetUserId });
@@ -164,6 +167,7 @@ const Dashboard = () => {
   };
 
   const handleUpdateConnection = async (connectionId, status) => {
+    if (!connectionId || actionLoadingId) return;
     try {
       setActionLoadingId(connectionId);
       await connectionMutation.mutateAsync({ action: "update", connectionId, status });
@@ -183,6 +187,7 @@ const Dashboard = () => {
   };
 
   const handleRemoveConnection = async (connectionId) => {
+    if (!connectionId || actionLoadingId) return;
     try {
       setActionLoadingId(connectionId);
       await connectionMutation.mutateAsync({ action: "cancel", connectionId });
@@ -428,6 +433,38 @@ const Dashboard = () => {
                   userName={user?.name}
                   isProfileCompleted={user?.profileCompleted}
                 />
+
+                {/* Real Campus Community Statistics Strip */}
+                <div className="bg-white rounded-2xl border border-[#DED7CC] p-5 shadow-xs">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                    <div className="space-y-0.5">
+                      <p className="font-display text-2xl sm:text-3xl font-bold text-[#26364A]">
+                        {stats?.verifiedStudents ? stats.verifiedStudents.toLocaleString() : "0"}
+                      </p>
+                      <p className="text-xs text-[#74706A] font-medium">Verified Students</p>
+                    </div>
+                    <div className="space-y-0.5 border-l border-[#DED7CC]/60 pl-2">
+                      <p className="font-display text-2xl sm:text-3xl font-bold text-[#26364A]">
+                        {stats?.activeCampuses ? `${stats.activeCampuses} Active` : "Coming soon"}
+                      </p>
+                      <p className="text-xs text-[#74706A] font-medium">
+                        {stats?.activeCampuses ? "Campuses Represented" : "Partner Campuses"}
+                      </p>
+                    </div>
+                    <div className="space-y-0.5 sm:border-l border-[#DED7CC]/60 sm:pl-2">
+                      <p className="font-display text-2xl sm:text-3xl font-bold text-[#26364A]">
+                        {stats?.roommateMatches ? stats.roommateMatches.toLocaleString() : "0"}
+                      </p>
+                      <p className="text-xs text-[#74706A] font-medium">Roommate Matches</p>
+                    </div>
+                    <div className="space-y-0.5 border-l border-[#DED7CC]/60 pl-2">
+                      <p className="font-display text-2xl sm:text-3xl font-bold text-[#26364A]">
+                        {stats?.campusClubs ? stats.campusClubs.toLocaleString() : "0"}
+                      </p>
+                      <p className="text-xs text-[#74706A] font-medium">Campus Clubs</p>
+                    </div>
+                  </div>
+                </div>
 
                 {/* Category-Based Accommodation Actions */}
                 <div className="bg-white rounded-2xl border border-[#DED7CC] p-5 shadow-xs space-y-4">
@@ -722,8 +759,10 @@ const Dashboard = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                     {roommateMatches.map((match) => {
                       const conn = getConnectionInfo(match.user_id);
-                      const isLoading =
-                        actionLoadingId === match.user_id || actionLoadingId === conn.connectionId;
+                      const isLoading = Boolean(
+                        actionLoadingId &&
+                        (actionLoadingId === match.user_id || (conn.connectionId && actionLoadingId === conn.connectionId))
+                      );
 
                       const renderAction = () => {
                         if (conn.status === "accepted") {
@@ -758,16 +797,21 @@ const Dashboard = () => {
                               <Button
                                 variant="outline"
                                 size="sm"
-                                className="flex-1 bg-amber-50 text-amber-700 border-amber-200 text-xs"
+                                className="flex-1 min-w-0 bg-amber-50 text-amber-700 border-amber-200 text-xs"
                                 onClick={() => handleRemoveConnection(conn.connectionId)}
                                 disabled={isLoading}
                               >
-                                <Clock className="w-3.5 h-3.5 mr-1" /> Requested (Cancel)
+                                {isLoading ? (
+                                  <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin shrink-0" />
+                                ) : (
+                                  <Clock className="w-3.5 h-3.5 mr-1 shrink-0" />
+                                )}
+                                <span className="truncate">Requested (Cancel)</span>
                               </Button>
                               <Button
                                 variant="outline"
                                 size="sm"
-                                className="text-xs"
+                                className="text-xs shrink-0"
                                 onClick={() => navigate(`/profile?id=${match.user_id}`)}
                               >
                                 View
@@ -782,16 +826,21 @@ const Dashboard = () => {
                               <Button
                                 variant="hero"
                                 size="sm"
-                                className="flex-1 text-xs"
+                                className="flex-1 min-w-0 text-xs"
                                 onClick={() => handleUpdateConnection(conn.connectionId, "accepted")}
                                 disabled={isLoading}
                               >
-                                <Check className="w-3.5 h-3.5 mr-1" /> Accept
+                                {isLoading ? (
+                                  <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin shrink-0" />
+                                ) : (
+                                  <Check className="w-3.5 h-3.5 mr-1 shrink-0" />
+                                )}
+                                <span className="truncate">Accept</span>
                               </Button>
                               <Button
                                 variant="outline"
                                 size="sm"
-                                className="text-xs"
+                                className="text-xs shrink-0"
                                 onClick={() => handleUpdateConnection(conn.connectionId, "rejected")}
                                 disabled={isLoading}
                               >
@@ -800,7 +849,7 @@ const Dashboard = () => {
                               <Button
                                 variant="outline"
                                 size="sm"
-                                className="text-xs"
+                                className="text-xs shrink-0"
                                 onClick={() => navigate(`/profile?id=${match.user_id}`)}
                               >
                                 View
@@ -814,16 +863,21 @@ const Dashboard = () => {
                             <Button
                               variant="hero"
                               size="sm"
-                              className="flex-1 text-xs"
+                              className="flex-1 min-w-0 text-xs"
                               onClick={() => handleSendConnection(match.user_id)}
                               disabled={isLoading}
                             >
-                              <UserPlus className="w-3.5 h-3.5 mr-1" /> Connect
+                              {isLoading ? (
+                                <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin shrink-0" />
+                              ) : (
+                                <UserPlus className="w-3.5 h-3.5 mr-1 shrink-0" />
+                              )}
+                              <span className="truncate">Connect</span>
                             </Button>
                             <Button
                               variant="outline"
                               size="sm"
-                              className="text-xs"
+                              className="text-xs shrink-0"
                               onClick={() => navigate(`/profile?id=${match.user_id}`)}
                             >
                               View Profile

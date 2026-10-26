@@ -1,148 +1,270 @@
 import { useState, useRef, useEffect } from "react";
-import { Bot, X, Send, Sparkles } from "lucide-react";
+import { Sparkles, X, Send, ChevronDown, ChevronUp, HelpCircle } from "lucide-react";
 
-const PRESET_QUESTIONS = [
-  "How do I find compatible roommates?",
-  "How do I verify my student status?",
-  "What does the roommate match score mean?",
-  "How can I host or join campus events?",
+const SUGGESTED_QUESTIONS = [
+  "How can I find a compatible roommate?",
+  "How do I connect with other students?",
+  "How can I discover campus clubs?",
+  "How do I find upcoming campus events?",
 ];
 
-const FAQ_RESPONSES = {
-  "How do I find compatible roommates?":
-    "To find compatible roommates, head over to the Roommates tab on your dashboard! Filter candidates by sleep schedule, cleanliness, study habits, and budget. Check out their compatibility score (e.g. 95% match) based on your shared preferences.",
+const FLUX_KNOWLEDGE_BASE = {
+  "How can I find a compatible roommate?":
+    "To find compatible roommates, head over to the Roommates tab! You can filter peers by sleep schedule (Early Bird, Night Owl, Flexible), cleanliness habits, and budget range. Every candidate card displays a compatibility score calculated from your shared lifestyle preferences. Tap Connect to send an invitation or Message to chat directly.",
+  "How do I connect with other students?":
+    "Browse student profiles in the Discover or Roommates sections. When you find someone you'd like to team up with, click Connect. Once they accept your request, they will appear in your Connections tab on the Dashboard and you can exchange direct messages anytime!",
+  "How can I discover campus clubs?":
+    "Visit the Communities tab from your navigation bar! You'll find student-led hubs categorized into Coding & Tech, Sports & Fitness, Music & Performing Arts, Gaming, and Entrepreneurship. Click Join Hub to join discussions and organize campus activities.",
+  "How do I find upcoming campus events?":
+    "Navigate to the Events section on your Dashboard! You can view upcoming campus study groups, hackathons, and social meetups organized by students at your college. You can also click Create Event to host your own!",
   "How do I verify my student status?":
-    "Click 'Verify Student Account' in your Profile or Settings. Submit your university email (.edu) or student ID roll number. Once verified, you'll earn a blue verified badge on your profile!",
-  "What does the roommate match score mean?":
-    "The match score is calculated using our AI compatibility algorithm. It weighs your study habits, cleanliness, sleep schedule, lifestyle choices, and campus location to calculate a percentage score out of 100%.",
-  "How can I host or join campus events?":
-    "Navigate to the Events section on your Dashboard. Click 'Host Event' to create your own study group, sports meetup, or campus gathering, or click 'Join Event' on any upcoming event card!",
+    "Go to your Profile and click Verify Student Account. Submit your college email (.edu / institutional) or student ID roll number. Once verified, you will earn a green verified shield badge on your profile, boosting trust and roommate matching priority.",
 };
 
 export const AiAssistant = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(true);
+  const [isTyping, setIsTyping] = useState(false);
   const [messages, setMessages] = useState([
     {
-      id: 1,
-      sender: "bot",
-      text: "Hi there! I'm your ClgJone AI Assistant. How can I help you find your stay, discover roommates, or connect with your college community today?",
+      id: "welcome-1",
+      sender: "flux",
+      text: "Hi! I'm Flux AI, your campus companion. I can help you find compatible roommates, connect with peers, discover campus clubs, and explore upcoming college events. What would you like to know?",
     },
   ]);
   const [input, setInput] = useState("");
   const messagesEndRef = useRef(null);
+  const chatContainerRef = useRef(null);
+  const inputRef = useRef(null);
+
+  // Auto-scroll only when user is already near bottom or on new user send
+  const scrollToBottom = (behavior = "smooth") => {
+    messagesEndRef.current?.scrollIntoView({ behavior });
+  };
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+    if (isOpen) {
+      scrollToBottom("auto");
+      setTimeout(() => inputRef.current?.focus(), 150);
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen) {
+      scrollToBottom("smooth");
+    }
+  }, [isOpen, messages, isTyping, showSuggestions]);
 
   const handleSend = (textToSend) => {
-    const query = textToSend || input;
-    if (!query.trim()) return;
+    const query = (textToSend || input).trim();
+    if (!query || isTyping) return;
 
-    const userMsg = { id: Date.now(), sender: "user", text: query };
+    const userMsg = { id: `user-${Date.now()}`, sender: "user", text: query };
     setMessages((prev) => [...prev, userMsg]);
-    if (!textToSend) setInput("");
+    setInput("");
+    setIsTyping(true);
 
-    // Generate intelligent AI response
+    // If a suggestion was clicked or user typed, collapse full suggestions list into a toggleable strip
+    setShowSuggestions(false);
+
+    // Generate intelligent, grounded response
     setTimeout(() => {
-      let botReply = FAQ_RESPONSES[query];
-      if (!botReply) {
+      let reply = FLUX_KNOWLEDGE_BASE[query];
+      if (!reply) {
         const lower = query.toLowerCase();
-        if (lower.includes("roommate") || lower.includes("match")) {
-          botReply = FAQ_RESPONSES["How do I find compatible roommates?"];
-        } else if (lower.includes("verify") || lower.includes("badge") || lower.includes("student")) {
-          botReply = FAQ_RESPONSES["How do I verify my student status?"];
-        } else if (lower.includes("event") || lower.includes("group")) {
-          botReply = FAQ_RESPONSES["How can I host or join campus events?"];
-        } else if (lower.includes("chat") || lower.includes("message")) {
-          botReply = "You can chat 1-on-1 with potential roommates or join the Community Room chat from the Chats tab. Voice & video calling features have been removed to keep chats simple and secure.";
+        if (lower.includes("roommate") || lower.includes("match") || lower.includes("living") || lower.includes("flatmate")) {
+          reply = FLUX_KNOWLEDGE_BASE["How can I find a compatible roommate?"];
+        } else if (lower.includes("connect") || lower.includes("friend") || lower.includes("chat") || lower.includes("message")) {
+          reply = FLUX_KNOWLEDGE_BASE["How do I connect with other students?"];
+        } else if (lower.includes("club") || lower.includes("communit") || lower.includes("hub") || lower.includes("society")) {
+          reply = FLUX_KNOWLEDGE_BASE["How can I discover campus clubs?"];
+        } else if (lower.includes("event") || lower.includes("meetup") || lower.includes("gathering") || lower.includes("hackathon")) {
+          reply = FLUX_KNOWLEDGE_BASE["How do I find upcoming campus events?"];
+        } else if (lower.includes("verify") || lower.includes("badge") || lower.includes("shield") || lower.includes("id")) {
+          reply = FLUX_KNOWLEDGE_BASE["How do I verify my student status?"];
         } else {
-          botReply = "Great question! You can explore the ClgJone platform by using the navigation tabs (Roommates, Events, Chats, and Profile). For specific inquiries, feel free to update your profile preferences or verify your student ID!";
+          reply =
+            "I'm here to help you get the most out of ClgJone! You can ask me how to find compatible roommates, connect with peers, discover student clubs, or check out campus events. Feel free to pick one of the suggested topics below!";
         }
       }
 
-      setMessages((prev) => [...prev, { id: Date.now() + 1, sender: "bot", text: botReply }]);
-    }, 400);
+      setMessages((prev) => [
+        ...prev,
+        { id: `flux-${Date.now()}`, sender: "flux", text: reply },
+      ]);
+      setIsTyping(false);
+    }, 450);
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
   };
 
   return (
     <>
       {/* Floating Toggle Button */}
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="fixed bottom-6 right-6 z-40 h-14 w-14 rounded-full bg-gradient-to-r from-primary to-secondary text-primary-foreground shadow-2xl flex items-center justify-center hover:scale-105 transition-transform"
-        aria-label="Toggle AI Assistant"
+        className="fixed bottom-6 right-6 z-50 h-14 w-14 rounded-full bg-gradient-to-br from-[#C65D3A] via-[#B85332] to-[#26364A] text-white shadow-xl hover:shadow-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#C65D3A] focus:ring-offset-2"
+        aria-label={isOpen ? "Close Flux AI assistant" : "Open Flux AI assistant"}
+        title="Flux AI — Campus Companion"
       >
-        {isOpen ? <X className="w-6 h-6" /> : <Bot className="w-7 h-7 animate-bounce" />}
+        {isOpen ? (
+          <X className="w-6 h-6 transition-transform duration-200" />
+        ) : (
+          <div className="relative">
+            <Sparkles className="w-6 h-6 text-white" />
+            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-[#26364A]"></span>
+          </div>
+        )}
       </button>
 
-      {/* Chat Window Popup */}
+      {/* Chat Window Container */}
       {isOpen && (
-        <div className="fixed bottom-24 right-6 z-40 w-96 max-w-[90vw] h-[480px] bg-surface-container-lowest border border-outline-variant/20 rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4">
-          {/* Assistant Header */}
-          <div className="px-5 py-4 bg-gradient-to-r from-primary/10 via-surface-container-high to-secondary/10 border-b border-outline-variant/10 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-sm">
-                <Bot className="w-5 h-5" />
+        <div
+          role="dialog"
+          aria-label="Flux AI Chat"
+          className="fixed bottom-24 right-4 sm:right-6 z-50 w-[380px] max-w-[calc(100vw-32px)] h-[540px] max-h-[calc(100vh-140px)] bg-[#FAF7F2] border border-[#DED7CC] rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-3 duration-200"
+          style={{ boxSizing: "border-box" }}
+        >
+          {/* Header */}
+          <div className="px-5 py-3.5 bg-white border-b border-[#DED7CC] flex items-center justify-between shrink-0 shadow-2xs">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-[#C65D3A] to-[#26364A] text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Sparkles className="w-4 h-4 text-[#FAF7F2]" />
               </div>
-              <div>
-                <h4 className="font-display font-bold text-sm text-on-surface flex items-center gap-1.5">
-                  ClgJone AI Assistant <Sparkles className="w-3.5 h-3.5 text-primary" />
-                </h4>
-                <span className="text-[10px] text-green-500 font-medium flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></span> Online • Instant Answers
-                </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <h3 className="font-display font-bold text-sm text-[#26364A] leading-tight truncate">
+                    Flux AI
+                  </h3>
+                  <span className="px-1.5 py-0.2 rounded-md bg-[#C65D3A]/10 text-[#C65D3A] text-[9px] font-bold uppercase tracking-wider">
+                    Beta
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <span className="w-2 h-2 rounded-full bg-[#66856A] animate-pulse"></span>
+                  <span className="text-[11px] font-medium text-[#74706A] truncate">
+                    Your Campus Companion
+                  </span>
+                </div>
               </div>
             </div>
+
             <button
+              type="button"
               onClick={() => setIsOpen(false)}
-              className="p-1.5 rounded-full hover:bg-surface-container-high text-on-surface-variant transition-colors"
+              className="p-1.5 rounded-xl hover:bg-[#F1EAE0] text-[#74706A] hover:text-[#26364A] transition-colors focus:outline-none focus:ring-1 focus:ring-[#C65D3A]"
+              aria-label="Close Flux AI"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Chat Messages */}
-          <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-background/50 text-xs">
+          {/* Conversation Area (Scrollable Messages + Suggestions) */}
+          <div
+            ref={chatContainerRef}
+            className="flex-1 min-h-0 p-4 overflow-y-auto overflow-x-hidden space-y-3.5 text-xs text-[#242424]"
+          >
+            {/* Message History */}
             {messages.map((msg) => (
               <div
                 key={msg.id}
-                className={`flex gap-2 ${msg.sender === "user" ? "justify-end" : "justify-start"}`}
+                className={`flex gap-2.5 items-end ${
+                  msg.sender === "user" ? "justify-end" : "justify-start"
+                }`}
               >
-                {msg.sender === "bot" && (
-                  <div className="w-6 h-6 rounded-full bg-primary/20 text-primary flex items-center justify-center shrink-0 mt-0.5">
-                    <Bot className="w-3.5 h-3.5" />
+                {msg.sender === "flux" && (
+                  <div className="w-6 h-6 rounded-full bg-[#26364A] text-white flex items-center justify-center shrink-0 mb-1">
+                    <Sparkles className="w-3 h-3 text-[#D6A84F]" />
                   </div>
                 )}
                 <div
-                  className={`max-w-[80%] px-3.5 py-2.5 rounded-2xl leading-relaxed ${
+                  className={`px-4 py-2.5 rounded-2xl leading-relaxed whitespace-pre-wrap ${
                     msg.sender === "user"
-                      ? "bg-primary text-on-primary rounded-br-xs"
-                      : "bg-surface-container-high text-on-surface rounded-bl-xs border border-outline-variant/10"
+                      ? "bg-[#C65D3A] text-white rounded-br-xs max-w-[82%] shadow-xs"
+                      : "bg-white text-[#242424] border border-[#DED7CC] rounded-bl-xs max-w-[85%] shadow-xs"
                   }`}
                 >
                   {msg.text}
                 </div>
               </div>
             ))}
+
+            {/* Typing Indicator */}
+            {isTyping && (
+              <div className="flex gap-2.5 items-end justify-start">
+                <div className="w-6 h-6 rounded-full bg-[#26364A] text-white flex items-center justify-center shrink-0 mb-1">
+                  <Sparkles className="w-3 h-3 text-[#D6A84F]" />
+                </div>
+                <div className="bg-white text-[#74706A] border border-[#DED7CC] px-4 py-2.5 rounded-2xl rounded-bl-xs shadow-xs text-xs flex items-center gap-2">
+                  <span className="flex gap-1 items-center">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#C65D3A] animate-bounce" style={{ animationDelay: "0ms" }}></span>
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#C65D3A] animate-bounce" style={{ animationDelay: "150ms" }}></span>
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#C65D3A] animate-bounce" style={{ animationDelay: "300ms" }}></span>
+                  </span>
+                  <span className="text-[11px] font-medium text-[#74706A]">Flux AI is typing...</span>
+                </div>
+              </div>
+            )}
+
+            {/* Vertical Suggested Questions Section */}
+            <div className="pt-2">
+              <div className="flex items-center justify-between mb-2 px-0.5">
+                <span className="text-[11px] font-semibold text-[#74706A] flex items-center gap-1.5">
+                  <HelpCircle className="w-3.5 h-3.5 text-[#C65D3A]" />
+                  Suggested Questions
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowSuggestions(!showSuggestions)}
+                  className="text-[11px] font-medium text-[#C65D3A] hover:text-[#A94A2D] flex items-center gap-0.5 focus:outline-none cursor-pointer"
+                >
+                  {showSuggestions ? (
+                    <>
+                      <span>Hide</span> <ChevronUp className="w-3 h-3" />
+                    </>
+                  ) : (
+                    <>
+                      <span>Show</span> <ChevronDown className="w-3 h-3" />
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {showSuggestions && (
+                <div className="flex flex-col gap-2">
+                  {SUGGESTED_QUESTIONS.map((question) => (
+                    <button
+                      key={question}
+                      type="button"
+                      disabled={isTyping}
+                      onClick={() => handleSend(question)}
+                      className="w-full text-left p-3 rounded-xl bg-white hover:bg-[#F1EAE0] border border-[#DED7CC] hover:border-[#C65D3A]/40 text-[#26364A] hover:text-[#C65D3A] transition-all duration-150 shadow-2xs group focus:outline-none focus:ring-1 focus:ring-[#C65D3A] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-xs font-medium leading-snug break-words">
+                          {question}
+                        </span>
+                        <span className="text-[#C65D3A] opacity-0 group-hover:opacity-100 transition-opacity text-xs font-bold shrink-0">
+                          →
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Quick Preset Prompts */}
-          <div className="px-3 py-2 border-t border-outline-variant/10 bg-surface-container-low flex gap-1.5 overflow-x-auto scrollbar-none">
-            {PRESET_QUESTIONS.map((q) => (
-              <button
-                key={q}
-                onClick={() => handleSend(q)}
-                className="px-2.5 py-1 rounded-full bg-surface-bright border border-outline-variant/20 text-[10px] font-medium text-on-surface-variant hover:border-primary hover:text-primary whitespace-nowrap transition-colors"
-              >
-                {q}
-              </button>
-            ))}
-          </div>
-
-          {/* Input Box */}
-          <div className="p-3 bg-surface-container-lowest border-t border-outline-variant/10">
+          {/* Input Box Area */}
+          <div className="p-3 bg-white border-t border-[#DED7CC] shrink-0">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -151,15 +273,20 @@ export const AiAssistant = () => {
               className="flex items-center gap-2"
             >
               <input
+                ref={inputRef}
                 type="text"
-                placeholder="Ask about roommates, verification..."
+                placeholder="Ask Flux AI anything..."
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                className="flex-1 h-9 px-3 rounded-full bg-surface-container-low text-xs border border-outline-variant/20 focus:outline-none focus:border-primary"
+                onKeyDown={handleKeyDown}
+                disabled={isTyping}
+                className="flex-1 h-10 px-3.5 rounded-xl bg-[#FAF7F2] text-xs text-[#242424] placeholder-[#74706A] border border-[#DED7CC] focus:outline-none focus:ring-2 focus:ring-[#C65D3A] focus:border-transparent transition-all disabled:opacity-50"
               />
               <button
                 type="submit"
-                className="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center hover:scale-105 transition-transform shrink-0"
+                disabled={!input.trim() || isTyping}
+                className="w-10 h-10 rounded-xl bg-[#C65D3A] hover:bg-[#A94A2D] text-white flex items-center justify-center shrink-0 shadow-xs hover:scale-105 active:scale-95 transition-all duration-150 disabled:opacity-40 disabled:hover:scale-100 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#C65D3A]"
+                aria-label="Send message to Flux AI"
               >
                 <Send className="w-4 h-4" />
               </button>
@@ -170,3 +297,5 @@ export const AiAssistant = () => {
     </>
   );
 };
+
+export default AiAssistant;

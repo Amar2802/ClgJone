@@ -34,6 +34,7 @@ const connectionSchema = new mongoose.Schema(
 
 // Prevent duplicate active connections between the same pair
 connectionSchema.index({ requester: 1, recipient: 1 }, { unique: true });
+connectionSchema.index({ recipient: 1, requester: 1 });
 connectionSchema.index({ recipient: 1, status: 1 });
 connectionSchema.index({ requester: 1, status: 1 });
 

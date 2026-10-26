@@ -17,6 +17,7 @@ import profileRoutes from "./routes/profile.js";
 import notificationRoutes from "./routes/notifications.js";
 import communityRoutes from "./routes/community.js";
 import connectionRoutes from "./routes/connections.js";
+import statsRoutes from "./routes/stats.js";
 
 
 // Connect to MongoDB database
@@ -148,6 +149,7 @@ app.use("/api/profile", apiLimiter, profileRoutes);
 app.use("/api/notifications", apiLimiter, notificationRoutes);
 app.use("/api/communities", apiLimiter, communityRoutes);
 app.use("/api/connections", apiLimiter, connectionRoutes);
+app.use("/api/stats", apiLimiter, statsRoutes);
 
 // Error Handling Middlewares
 app.use(notFound);

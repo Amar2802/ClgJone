@@ -174,13 +174,17 @@ const Profile = () => {
   }, [viewId, currentUser, isOwnProfile, toast, updateUser, profileUser]);
 
   const handleSendConnection = async () => {
+    if (!viewId || connLoading) return;
+    const prevStatus = connectionStatus;
     try {
       setConnLoading(true);
+      setConnectionStatus({ status: "pending_sent", connectionId: null });
       const res = await api.post("/api/connections/request", { recipientId: viewId });
       setConnectionStatus({ status: "pending_sent", connectionId: res._id });
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections });
       toast({ title: "Connection Request Sent", description: "Request is now pending." });
     } catch (err) {
+      setConnectionStatus(prevStatus);
       toast({ title: "Failed to send request", description: err.message, variant: "destructive" });
     } finally {
       setConnLoading(false);
@@ -188,15 +192,18 @@ const Profile = () => {
   };
 
   const handleUpdateConnection = async (status) => {
+    if (!connectionStatus?.connectionId || connLoading) return;
+    const prevStatus = connectionStatus;
     try {
       setConnLoading(true);
-      await api.patch(`/api/connections/${connectionStatus.connectionId}`, { status });
       setConnectionStatus((prev) => ({ ...prev, status }));
+      await api.patch(`/api/connections/${connectionStatus.connectionId}`, { status });
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections });
       toast({
         title: status === "accepted" ? "Connection Accepted!" : "Connection Declined",
       });
     } catch (err) {
+      setConnectionStatus(prevStatus);
       toast({ title: "Failed to update", description: err.message, variant: "destructive" });
     } finally {
       setConnLoading(false);
@@ -204,13 +211,16 @@ const Profile = () => {
   };
 
   const handleCancelConnection = async () => {
+    if (!connectionStatus?.connectionId || connLoading) return;
+    const prevStatus = connectionStatus;
     try {
       setConnLoading(true);
-      await api.delete(`/api/connections/${connectionStatus.connectionId}`);
       setConnectionStatus({ status: "none", connectionId: null });
+      await api.delete(`/api/connections/${connectionStatus.connectionId}`);
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections });
       toast({ title: "Request Cancelled" });
     } catch (err) {
+      setConnectionStatus(prevStatus);
       toast({ title: "Failed to cancel", description: err.message, variant: "destructive" });
     } finally {
       setConnLoading(false);

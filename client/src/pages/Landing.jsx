@@ -1,6 +1,8 @@
 import { motion } from "framer-motion";
+import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
+import { useStatsQuery } from "@/hooks/useAppData";
 import {
   Users,
   MessageCircle,
@@ -60,15 +62,39 @@ const sampleStudents = [
   },
 ];
 
-const campusStats = [
-  { label: "Verified Students", value: "15,000+" },
-  { label: "Partner Campuses", value: "45+" },
-  { label: "Roommate Matches", value: "3,200+" },
-  { label: "Campus Clubs", value: "120+" },
-];
-
 const Landing = () => {
   const navigate = useNavigate();
+  const { data: stats, isLoading: statsLoading } = useStatsQuery();
+
+  const dynamicStats = useMemo(() => {
+    if (!stats) {
+      return [
+        { label: "Verified Students", value: statsLoading ? "..." : "0" },
+        { label: "Partner Campuses", value: statsLoading ? "..." : "Coming soon" },
+        { label: "Roommate Matches", value: statsLoading ? "..." : "0" },
+        { label: "Campus Clubs", value: statsLoading ? "..." : "0" },
+      ];
+    }
+
+    return [
+      {
+        label: "Verified Students",
+        value: typeof stats.verifiedStudents === "number" ? stats.verifiedStudents.toLocaleString() : "0",
+      },
+      {
+        label: stats.partnerCampusesLabel || (stats.activeCampuses > 0 ? "Active Campuses" : "Partner Campuses"),
+        value: stats.partnerCampuses || (stats.activeCampuses > 0 ? `${stats.activeCampuses} Active` : "Coming soon"),
+      },
+      {
+        label: "Roommate Matches",
+        value: typeof stats.roommateMatches === "number" ? stats.roommateMatches.toLocaleString() : "0",
+      },
+      {
+        label: "Campus Clubs",
+        value: typeof stats.campusClubs === "number" ? stats.campusClubs.toLocaleString() : "0",
+      },
+    ];
+  }, [stats, statsLoading]);
 
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-[#242424] font-sans selection:bg-[#C65D3A]/20 selection:text-[#26364A]">
@@ -169,7 +195,10 @@ const Landing = () => {
                 </div>
               </div>
               <p>
-                <strong className="text-[#26364A] font-semibold">Over 15,000 students</strong> already connecting across Indian colleges.
+                <strong className="text-[#26364A] font-semibold">
+                  {stats?.verifiedStudents ? `${stats.verifiedStudents.toLocaleString()} verified students` : "Students"}
+                </strong>{" "}
+                connecting across Indian colleges.
               </p>
             </div>
           </motion.div>
@@ -278,7 +307,7 @@ const Landing = () => {
       {/* Campus Stats Strip */}
       <section className="bg-[#F1EAE0] border-y border-[#DED7CC] py-10 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-          {campusStats.map((stat, idx) => (
+          {dynamicStats.map((stat, idx) => (
             <div key={idx} className="space-y-1">
               <p className="font-display text-3xl sm:text-4xl font-bold text-[#26364A]">
                 {stat.value}

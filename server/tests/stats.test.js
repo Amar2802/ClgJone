@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import User from "../models/User.js";
 import Connection from "../models/Connection.js";
 import Community from "../models/Community.js";
+import { _clearStatsCache } from "../controllers/stats.js";
 
 describe("GET /api/stats", () => {
   let userCountSpy;
@@ -27,6 +28,7 @@ describe("GET /api/stats", () => {
   });
 
   beforeEach(() => {
+    _clearStatsCache();
     userCountSpy.mockReset();
     userDistinctSpy.mockReset();
     connCountSpy.mockReset();
@@ -60,10 +62,37 @@ describe("GET /api/stats", () => {
       .get("/api/stats")
       .expect(200);
 
-    expect(res.body.verifiedStudents).toBe(0);
-    expect(res.body.activeCampuses).toBe(0);
-    expect(res.body.roommateMatches).toBe(0);
-    expect(res.body.campusClubs).toBe(0);
+    expect(res.body).toHaveProperty("verifiedStudents", 0);
+    expect(res.body).toHaveProperty("activeCampuses", 0);
+    expect(res.body).toHaveProperty("roommateMatches", 0);
+    expect(res.body).toHaveProperty("campusClubs", 0);
     expect(res.body.partnerCampuses).toBe("Coming soon");
+  });
+
+  it("should serve from memory cache on consecutive calls within TTL", async () => {
+    userCountSpy.mockResolvedValueOnce(10);
+    userDistinctSpy.mockResolvedValueOnce(["Stanford"]);
+    connCountSpy.mockResolvedValueOnce(5);
+    commCountSpy.mockResolvedValueOnce(2);
+
+    // First call populates cache
+    const firstRes = await request(app).get("/api/stats").expect(200);
+    expect(firstRes.body.verifiedStudents).toBe(10);
+    expect(userCountSpy).toHaveBeenCalledTimes(1);
+
+    // Second call should hit the cache without calling countDocuments again
+    const cachedRes = await request(app).get("/api/stats").expect(200);
+    expect(cachedRes.body.verifiedStudents).toBe(10);
+    expect(userCountSpy).toHaveBeenCalledTimes(1);
+
+    // Explicit bypass with ?fresh=true forces a refresh
+    userCountSpy.mockResolvedValueOnce(11);
+    userDistinctSpy.mockResolvedValueOnce(["Stanford"]);
+    connCountSpy.mockResolvedValueOnce(5);
+    commCountSpy.mockResolvedValueOnce(2);
+
+    const freshRes = await request(app).get("/api/stats?fresh=true").expect(200);
+    expect(freshRes.body.verifiedStudents).toBe(11);
+    expect(userCountSpy).toHaveBeenCalledTimes(2);
   });
 });

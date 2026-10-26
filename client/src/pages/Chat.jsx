@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -13,11 +13,14 @@ import {
   Ban,
   User,
   CheckCheck,
+  Clock,
+  RotateCcw,
+  Search,
   X,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
-import { getSocket } from "@/utils/socket";
+import { getSocket, initiateSocketConnection } from "@/utils/socket";
 import { CreateCommunityModal } from "@/components/CreateCommunityModal";
 import { EditCommunityModal } from "@/components/EditCommunityModal";
 import { useToast } from "@/hooks/use-toast";
@@ -39,6 +42,143 @@ const formatTime = (dateString) => {
   return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 };
 
+// Memoized message bubble to eliminate unnecessary re-renders on keystroke or sibling updates
+const MessageBubble = React.memo(({ msg, isMe, mode, onRetry }) => {
+  const isPending = msg.status === "pending";
+  const isFailed = msg.status === "failed";
+
+  return (
+    <div className={`flex ${isMe ? "justify-end" : "justify-start"} group`}>
+      <div
+        className={`max-w-[75%] sm:max-w-md p-3.5 rounded-2xl text-sm leading-relaxed shadow-xs transition-opacity ${
+          isPending ? "opacity-75" : "opacity-100"
+        } ${
+          isFailed
+            ? "bg-red-50 border border-red-200 text-red-950 rounded-tr-xs"
+            : isMe
+            ? "bg-[#26364A] text-white rounded-tr-xs"
+            : "bg-[#F1EAE0] text-[#242424] rounded-tl-xs"
+        }`}
+      >
+        {!isMe && mode === "community" && (
+          <span className="block text-[11px] font-bold text-[#C65D3A] mb-1">
+            {msg.sender?.name || "Student"}
+          </span>
+        )}
+
+        {(msg.media?.url || msg.media?.data || msg.imageUrl) && (
+          <div className="mb-2 rounded-lg overflow-hidden border border-black/10">
+            <img
+              src={msg.media?.url || msg.media?.data || msg.imageUrl}
+              alt="attachment"
+              className="max-h-60 w-auto object-cover"
+              loading="lazy"
+            />
+          </div>
+        )}
+
+        {msg.content && <p className="whitespace-pre-wrap break-words">{msg.content}</p>}
+
+        {/* Message Status and Time Footer */}
+        <div
+          className={`flex items-center justify-end gap-1.5 mt-1 text-[10px] ${
+            isFailed
+              ? "text-red-700 font-medium"
+              : isMe
+              ? "text-gray-300"
+              : "text-[#74706A]"
+          }`}
+        >
+          <span>{formatTime(msg.createdAt || new Date())}</span>
+          {isMe && (
+            <>
+              {isPending ? (
+                <span className="flex items-center gap-1 text-[10px] text-gray-300 italic" title="Sending...">
+                  <Clock className="w-3 h-3 animate-spin" />
+                  <span>Sending</span>
+                </span>
+              ) : isFailed ? (
+                <button
+                  type="button"
+                  onClick={() => onRetry(msg)}
+                  className="flex items-center gap-1 text-red-700 bg-red-100 hover:bg-red-200 px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors"
+                  title="Click to retry sending"
+                >
+                  <RotateCcw className="w-2.5 h-2.5" />
+                  <span>Retry</span>
+                </button>
+              ) : (
+                <CheckCheck className="w-3.5 h-3.5 text-[#D6A84F]" />
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+});
+
+// Memoized sidebar contact item
+const ContactListItem = React.memo(({ contact, active, onSelect }) => (
+  <button
+    type="button"
+    onClick={() => onSelect(contact._id)}
+    className={`w-full text-left p-3 rounded-xl flex items-center gap-3 transition-colors ${
+      active
+        ? "bg-[#F1EAE0] border border-[#DED7CC] text-[#26364A] font-semibold"
+        : "hover:bg-white text-[#242424]"
+    }`}
+  >
+    {contact.profileImage ? (
+      <img
+        src={contact.profileImage}
+        alt={contact.name}
+        className="w-10 h-10 rounded-xl object-cover border border-[#DED7CC] shrink-0"
+        loading="lazy"
+      />
+    ) : (
+      <div className="w-10 h-10 rounded-xl bg-[#26364A] text-white flex items-center justify-center font-bold text-xs shrink-0">
+        {contact.name?.[0]?.toUpperCase() || "S"}
+      </div>
+    )}
+    <div className="min-w-0 flex-1">
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-semibold text-[#26364A] truncate">{contact.name}</p>
+        <span className="w-2 h-2 rounded-full bg-[#66856A]"></span>
+      </div>
+      <p className="text-[11px] text-[#74706A] truncate mt-0.5">
+        {contact.profile?.college || contact.college || "Student"}
+      </p>
+    </div>
+  </button>
+));
+
+// Memoized sidebar community item
+const CommunityListItem = React.memo(({ comm, active, onSelect }) => (
+  <button
+    type="button"
+    onClick={() => onSelect(comm)}
+    className={`w-full text-left p-3 rounded-xl flex items-start gap-3 transition-colors ${
+      active
+        ? "bg-[#F1EAE0] border border-[#DED7CC] text-[#26364A] font-semibold"
+        : "hover:bg-white text-[#242424]"
+    }`}
+  >
+    <div className="w-10 h-10 rounded-xl bg-white border border-[#DED7CC] flex items-center justify-center text-[#C65D3A] shrink-0 font-bold text-sm">
+      <Users className="w-5 h-5" />
+    </div>
+    <div className="min-w-0 flex-1">
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-semibold text-[#26364A] truncate">{comm.name}</p>
+        <span className="text-[10px] text-[#74706A]">{comm.memberCount || 1}m</span>
+      </div>
+      <p className="text-[11px] text-[#74706A] truncate mt-0.5">
+        {comm.category || "General Hub"}
+      </p>
+    </div>
+  </button>
+));
+
 const Chat = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -51,12 +191,14 @@ const Chat = () => {
   const [mode, setMode] = useState(requestedMode === "community" ? "community" : "personal");
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [attachedMedia, setAttachedMedia] = useState(null);
   const [otherName, setOtherName] = useState("Chat");
   const [isOtherTyping, setIsOtherTyping] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [isSending, setIsSending] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [hasMoreOlder, setHasMoreOlder] = useState(false);
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
 
   // Profile preview & report/block states
@@ -66,7 +208,7 @@ const Chat = () => {
   const [reportReason, setReportReason] = useState("");
   const [isBlocked, setIsBlocked] = useState(false);
 
-  // Dynamic Communities & Contacts state from shared queries
+  // Shared queries
   const queryClient = useQueryClient();
   const { data: contacts = [] } = useUsersQuery();
   const { data: communities = [] } = useCommunitiesQuery();
@@ -74,8 +216,14 @@ const Chat = () => {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
 
+  // Refs for performance and caching
+  const conversationCacheRef = useRef({});
+  const activeAbortControllerRef = useRef(null);
+  const isAtBottomRef = useRef(true);
+  const typingTimeoutRef = useRef(null);
   const chatMenuRef = useRef(null);
   const bottomRef = useRef(null);
+  const messagesContainerRef = useRef(null);
   const fileInputRef = useRef(null);
 
   // Close chat menu on click outside
@@ -99,17 +247,21 @@ const Chat = () => {
     }
   }, [communities, communityIdParam]);
 
-  const switchMode = (nextMode) => {
-    setMode(nextMode);
-    if (nextMode === "community") {
-      setSearchParams(
-        selectedCommunity ? { mode: "community", communityId: selectedCommunity._id } : { mode: "community" },
-        { replace: true }
-      );
-    } else {
-      setSearchParams(peerId ? { mode: "personal", to: peerId } : { mode: "personal" }, { replace: true });
-    }
-  };
+  const switchMode = useCallback(
+    (nextMode) => {
+      setMode(nextMode);
+      setSearchQuery("");
+      if (nextMode === "community") {
+        setSearchParams(
+          selectedCommunity ? { mode: "community", communityId: selectedCommunity._id } : { mode: "community" },
+          { replace: true }
+        );
+      } else {
+        setSearchParams(peerId ? { mode: "personal", to: peerId } : { mode: "personal" }, { replace: true });
+      }
+    },
+    [selectedCommunity, peerId, setSearchParams]
+  );
 
   // Fetch target peer profile when in personal mode
   useEffect(() => {
@@ -119,7 +271,8 @@ const Chat = () => {
         setOtherName(found.name);
         setActivePeerUser(found);
       } else {
-        api.get(`/api/users/${peerId}`)
+        api
+          .get(`/api/users/${peerId}`)
           .then((u) => {
             setOtherName(u.name || "Student");
             setActivePeerUser(u);
@@ -129,59 +282,160 @@ const Chat = () => {
     }
   }, [mode, peerId, contacts]);
 
-  // Fetch messages
+  // Load and cache messages with instant cached view & background reconciliation
   useEffect(() => {
     if (!user) return;
-    setLoadingChat(true);
 
-    if (mode === "community" && selectedCommunity) {
-      api.get(`/api/communities/${selectedCommunity._id}/messages`)
-        .then((data) => {
-          setMessages(Array.isArray(data) ? data : data.messages || []);
-        })
-        .catch((err) => {
-          console.error("Failed to load community messages:", err);
-          setMessages([]);
-        })
-        .finally(() => setLoadingChat(false));
-    } else if (mode === "personal" && peerId) {
-      api.get(`/api/messages/${peerId}`)
-        .then((data) => {
-          setMessages(Array.isArray(data) ? data : data.messages || []);
-        })
-        .catch((err) => {
-          console.error("Failed to load direct messages:", err);
-          setMessages([]);
-        })
-        .finally(() => setLoadingChat(false));
-    } else {
+    const convKey =
+      mode === "community"
+        ? selectedCommunity
+          ? `community:${selectedCommunity._id}`
+          : ""
+        : peerId
+        ? `personal:${peerId}`
+        : "";
+
+    if (!convKey) {
       setMessages([]);
       setLoadingChat(false);
+      return;
     }
+
+    // Display cached conversation messages immediately with 0ms visual delay
+    const cached = conversationCacheRef.current[convKey];
+    if (cached && Array.isArray(cached.messages) && cached.messages.length > 0) {
+      setMessages(cached.messages);
+      setHasMoreOlder(cached.hasMore !== false);
+      setLoadingChat(false);
+    } else {
+      setLoadingChat(true);
+      setMessages([]);
+    }
+
+    // Cancel any previous in-flight conversation fetch request
+    if (activeAbortControllerRef.current) {
+      activeAbortControllerRef.current.abort();
+    }
+    const abortController = new AbortController();
+    activeAbortControllerRef.current = abortController;
+
+    const endpoint =
+      mode === "community"
+        ? `/api/communities/${selectedCommunity._id}/messages?limit=50`
+        : `/api/messages/${peerId}?limit=50`;
+
+    api
+      .get(endpoint, { signal: abortController.signal })
+      .then((data) => {
+        if (abortController.signal.aborted) return;
+        const fetchedMessages = Array.isArray(data) ? data : data.messages || [];
+
+        setMessages((prev) => {
+          // Retain any pending or failed messages created optimistically during fetch
+          const pending = prev.filter((m) => m.status === "pending" || m.status === "failed");
+          const existingIds = new Set(fetchedMessages.map((m) => m._id?.toString()));
+          const retainedPending = pending.filter(
+            (p) => !existingIds.has(p._id?.toString()) && !existingIds.has(p.clientTempId)
+          );
+          return [...fetchedMessages, ...retainedPending];
+        });
+
+        const hasMore = fetchedMessages.length >= 50;
+        setHasMoreOlder(hasMore);
+
+        // Store confirmed conversation snapshot in cache
+        conversationCacheRef.current[convKey] = {
+          messages: fetchedMessages,
+          hasMore,
+          fetchedAt: Date.now(),
+        };
+      })
+      .catch((err) => {
+        if (err.name === "AbortError" || abortController.signal.aborted) return;
+        console.error("Failed to load conversation messages:", err);
+        if (!cached) {
+          setMessages([]);
+        }
+      })
+      .finally(() => {
+        if (!abortController.signal.aborted) {
+          setLoadingChat(false);
+        }
+      });
+
+    return () => {
+      abortController.abort();
+    };
   }, [user, mode, selectedCommunity, peerId]);
 
-  // Socket.IO event listeners
+  // Handle older messages pagination with scroll preservation
+  const loadOlderMessages = async () => {
+    if (loadingOlder || !hasMoreOlder || messages.length === 0) return;
+    const oldest = messages[0];
+    if (!oldest?.createdAt) return;
+
+    setLoadingOlder(true);
+    const container = messagesContainerRef.current;
+    const previousScrollHeight = container?.scrollHeight || 0;
+
+    try {
+      let older = [];
+      if (mode === "community" && selectedCommunity) {
+        older = await api.get(
+          `/api/communities/${selectedCommunity._id}/messages?limit=50&before=${encodeURIComponent(
+            oldest.createdAt
+          )}`
+        );
+      } else if (mode === "personal" && peerId) {
+        older = await api.get(
+          `/api/messages/${peerId}?limit=50&before=${encodeURIComponent(oldest.createdAt)}`
+        );
+      }
+
+      const olderList = Array.isArray(older) ? older : older.messages || [];
+      if (olderList.length < 50) {
+        setHasMoreOlder(false);
+      }
+
+      if (olderList.length > 0) {
+        setMessages((prev) => {
+          const existingIds = new Set(prev.map((m) => m._id?.toString()));
+          const filtered = olderList.filter((m) => !existingIds.has(m._id?.toString()));
+          return [...filtered, ...prev];
+        });
+
+        // Preserve scroll position without jumping
+        requestAnimationFrame(() => {
+          if (container) {
+            container.scrollTop = container.scrollHeight - previousScrollHeight;
+          }
+        });
+      }
+    } catch (err) {
+      console.error("Failed to load older messages:", err);
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
+
+  // Socket.IO real-time event listeners with deduplication and presence cleanup
   useEffect(() => {
-    const socket = getSocket();
+    let socket = getSocket();
+    if (!socket && user?._id) {
+      socket = initiateSocketConnection(user._id);
+    }
     if (!socket) return;
 
     if (mode === "community" && selectedCommunity) {
       socket.emit("join_community", selectedCommunity._id);
     }
 
-    const handleNewMessage = (msg) => {
+    const handleIncomingMessage = (msg) => {
       if (!msg) return;
 
       if (mode === "community") {
         const msgRoomId = msg.roomId || msg.communityId;
-        if (msgRoomId === selectedCommunity?._id?.toString()) {
-          setMessages((prev) => {
-            if (prev.some((m) => m._id && msg._id && m._id.toString() === msg._id.toString())) {
-              return prev;
-            }
-            return [...prev, msg];
-          });
-        }
+        if (msgRoomId !== selectedCommunity?._id?.toString()) return;
       } else if (mode === "personal" && peerId) {
         const msgSenderId = getSenderId(msg)?.toString();
         const msgReceiverId = (msg.receiver?._id || msg.receiver || msg.recipient)?.toString();
@@ -191,93 +445,267 @@ const Chat = () => {
         const isRelevant =
           (msgSenderId === activePeerId && msgReceiverId === currentUserId) ||
           (msgSenderId === currentUserId && msgReceiverId === activePeerId);
+        if (!isRelevant) return;
+      } else {
+        return;
+      }
 
-        if (isRelevant) {
-          setMessages((prev) => {
-            if (prev.some((m) => m._id && msg._id && m._id.toString() === msg._id.toString())) {
-              return prev;
-            }
-            return [...prev, msg];
-          });
+      setMessages((prev) => {
+        // Reconcile optimistic message by clientTempId or _id
+        const existingIndex = prev.findIndex(
+          (m) =>
+            (m.clientTempId && msg.clientTempId && m.clientTempId === msg.clientTempId) ||
+            (m._id && msg._id && m._id.toString() === msg._id.toString())
+        );
+
+        let updatedList;
+        if (existingIndex !== -1) {
+          updatedList = [...prev];
+          updatedList[existingIndex] = { ...msg, status: "sent" };
+        } else {
+          updatedList = [...prev, { ...msg, status: "sent" }];
         }
+
+        // Keep active conversation cache synchronized
+        const convKey =
+          mode === "community" ? `community:${selectedCommunity?._id}` : `personal:${peerId}`;
+        if (conversationCacheRef.current[convKey]) {
+          conversationCacheRef.current[convKey].messages = updatedList;
+        }
+
+        return updatedList;
+      });
+
+      // Auto-scroll to bottom only if user is already near bottom or it's their own message
+      const isFromMe = getSenderId(msg)?.toString() === user?._id?.toString();
+      if (isFromMe || isAtBottomRef.current) {
+        requestAnimationFrame(() => {
+          bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+        });
       }
     };
 
-    const handleTyping = (data) => {
+    const handleTypingEvent = (data = {}) => {
       if (mode === "personal" && data.senderId === peerId) {
-        setIsOtherTyping(data.isTyping);
+        setIsOtherTyping(Boolean(data.isTyping));
       }
     };
 
-    socket.on("receive_message", handleNewMessage);
-    socket.on("message", handleNewMessage);
-    socket.on("new_message", handleNewMessage);
-    socket.on("community_message", handleNewMessage);
-    socket.on("typing", handleTyping);
+    const handleStopTypingEvent = (data = {}) => {
+      if (mode === "personal" && data.senderId === peerId) {
+        setIsOtherTyping(false);
+      }
+    };
+
+    socket.on("receive_message", handleIncomingMessage);
+    socket.on("community_message", handleIncomingMessage);
+    socket.on("typing", handleTypingEvent);
+    socket.on("stop_typing", handleStopTypingEvent);
 
     return () => {
       if (mode === "community" && selectedCommunity) {
         socket.emit("leave_community", selectedCommunity._id);
       }
-      socket.off("receive_message", handleNewMessage);
-      socket.off("message", handleNewMessage);
-      socket.off("new_message", handleNewMessage);
-      socket.off("community_message", handleNewMessage);
-      socket.off("typing", handleTyping);
+      socket.off("receive_message", handleIncomingMessage);
+      socket.off("community_message", handleIncomingMessage);
+      socket.off("typing", handleTypingEvent);
+      socket.off("stop_typing", handleStopTypingEvent);
     };
   }, [mode, selectedCommunity, peerId, user?._id]);
 
-  // Scroll to bottom on new messages
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isOtherTyping]);
+  // Track scroll position to prevent disruptive autoscrolls when browsing history
+  const handleScroll = (e) => {
+    const el = e.target;
+    isAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
 
+    // Optional auto-trigger of older messages when reaching top
+    if (el.scrollTop === 0 && hasMoreOlder && !loadingOlder) {
+      loadOlderMessages();
+    }
+  };
+
+  // Instant optimistic message sending with client temporary ID and background persistence
   const send = async () => {
-    if ((!input.trim() && !attachedMedia) || isBlocked || isSending) return;
+    if ((!input.trim() && !attachedMedia) || isBlocked) return;
     const content = input.trim();
     const media = attachedMedia;
-    setIsSending(true);
+
+    // Immediately clear composer to allow fast consecutive message composition
+    setInput("");
+    setAttachedMedia(null);
+
+    // Cancel typing broadcast immediately
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
+    }
+    const socket = getSocket();
+    if (socket && mode === "personal" && peerId) {
+      socket.emit("stop_typing", { senderId: user?._id, receiverId: peerId });
+    }
+
+    const tempId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+    const optimisticMsg = {
+      _id: tempId,
+      clientTempId: tempId,
+      chatType: mode === "community" ? "community" : "personal",
+      roomId: mode === "community" ? selectedCommunity?._id : undefined,
+      sender: {
+        _id: user?._id,
+        name: user?.name || "Me",
+        profileImage: user?.profileImage,
+      },
+      receiver: mode === "personal" ? peerId : undefined,
+      content,
+      media,
+      imageUrl: media?.data || media?.url,
+      status: "pending",
+      createdAt: new Date().toISOString(),
+    };
+
+    // Render immediately in chat thread
+    setMessages((prev) => [...prev, optimisticMsg]);
+
+    const convKey =
+      mode === "community" ? `community:${selectedCommunity?._id}` : `personal:${peerId}`;
+    if (conversationCacheRef.current[convKey]) {
+      conversationCacheRef.current[convKey].messages = [
+        ...conversationCacheRef.current[convKey].messages,
+        optimisticMsg,
+      ];
+    }
+
+    // Always scroll to bottom for sender's own message
+    requestAnimationFrame(() => {
+      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    });
 
     try {
+      let res;
       if (mode === "community" && selectedCommunity) {
-        const payload = {
+        res = await api.post(`/api/communities/${selectedCommunity._id}/messages`, {
           content,
           ...(media ? { media } : {}),
-        };
-        const res = await api.post(`/api/communities/${selectedCommunity._id}/messages`, payload);
-        setMessages((prev) => {
-          if (prev.some((m) => m._id && res._id && m._id.toString() === res._id.toString())) {
-            return prev;
-          }
-          return [...prev, res];
+          clientTempId: tempId,
         });
-        setInput("");
-        setAttachedMedia(null);
       } else if (mode === "personal" && peerId) {
-        const payload = {
+        res = await api.post("/api/messages", {
           receiverId: peerId,
           recipient: peerId,
           content,
           ...(media ? { media } : {}),
-        };
-        const res = await api.post("/api/messages", payload);
-        setMessages((prev) => {
-          if (prev.some((m) => m._id && res._id && m._id.toString() === res._id.toString())) {
-            return prev;
-          }
-          return [...prev, res];
+          clientTempId: tempId,
         });
-        setInput("");
-        setAttachedMedia(null);
+      }
+
+      // Reconcile pending message with confirmed server message
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.clientTempId === tempId || m._id === tempId) {
+            return { ...res, clientTempId: tempId, status: "sent" };
+          }
+          return m;
+        })
+      );
+
+      if (conversationCacheRef.current[convKey]) {
+        conversationCacheRef.current[convKey].messages = conversationCacheRef.current[
+          convKey
+        ].messages.map((m) =>
+          m.clientTempId === tempId || m._id === tempId
+            ? { ...res, clientTempId: tempId, status: "sent" }
+            : m
+        );
       }
     } catch (err) {
+      console.error("Message send failed:", err);
+      // Mark failed status and offer inline retry without discarding text
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.clientTempId === tempId || m._id === tempId) {
+            return { ...m, status: "failed", error: err.message || "Failed to send" };
+          }
+          return m;
+        })
+      );
       toast({
-        title: "Message failed",
-        description: err.message || "Failed to send message",
+        title: "Message not sent",
+        description: err.message || "Network issue. Click Retry to deliver.",
         variant: "destructive",
       });
-    } finally {
-      setIsSending(false);
+    }
+  };
+
+  // Retry sending a previously failed message using the same idempotency temp ID
+  const retryMessage = useCallback(
+    async (failedMsg) => {
+      if (!failedMsg || isBlocked) return;
+      const tempId = failedMsg.clientTempId || failedMsg._id;
+
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.clientTempId === tempId || m._id === tempId
+            ? { ...m, status: "pending", error: null }
+            : m
+        )
+      );
+
+      try {
+        let res;
+        if (mode === "community" && selectedCommunity) {
+          res = await api.post(`/api/communities/${selectedCommunity._id}/messages`, {
+            content: failedMsg.content,
+            ...(failedMsg.media ? { media: failedMsg.media } : {}),
+            clientTempId: tempId,
+          });
+        } else if (mode === "personal" && peerId) {
+          res = await api.post("/api/messages", {
+            receiverId: peerId,
+            recipient: peerId,
+            content: failedMsg.content,
+            ...(failedMsg.media ? { media: failedMsg.media } : {}),
+            clientTempId: tempId,
+          });
+        }
+
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.clientTempId === tempId || m._id === tempId
+              ? { ...res, clientTempId: tempId, status: "sent" }
+              : m
+          )
+        );
+      } catch (err) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.clientTempId === tempId || m._id === tempId
+              ? { ...m, status: "failed", error: err.message || "Retry failed" }
+              : m
+          )
+        );
+        toast({
+          title: "Retry failed",
+          description: err.message || "Could not deliver message.",
+          variant: "destructive",
+        });
+      }
+    },
+    [isBlocked, mode, peerId, selectedCommunity, toast]
+  );
+
+  // Broadcast typing indicator with debouncing
+  const handleInputChange = (e) => {
+    const val = e.target.value;
+    setInput(val);
+
+    const socket = getSocket();
+    if (socket && mode === "personal" && peerId) {
+      socket.emit("typing", { senderId: user?._id, receiverId: peerId });
+      if (typingTimeoutRef.current) {
+        clearTimeout(typingTimeoutRef.current);
+      }
+      typingTimeoutRef.current = setTimeout(() => {
+        socket.emit("stop_typing", { senderId: user?._id, receiverId: peerId });
+      }, 2000);
     }
   };
 
@@ -299,7 +727,7 @@ const Chat = () => {
         type: file.type,
       });
       setIsUploading(false);
-      toast({ title: "Attachment added", description: file.name });
+      toast({ title: "Attachment ready", description: file.name });
     };
     reader.readAsDataURL(file);
   };
@@ -311,7 +739,7 @@ const Chat = () => {
     }
     toast({
       title: "Report Submitted",
-      description: "Our campus safety moderators will review this account within 24 hours.",
+      description: "Campus safety moderators will review this account within 24 hours.",
     });
     setShowReportDialog(false);
     setReportReason("");
@@ -321,16 +749,37 @@ const Chat = () => {
     setIsBlocked(true);
     toast({
       title: "User Blocked",
-      description: `${otherName} has been blocked. You will no longer receive messages.`,
+      description: `${otherName} has been blocked.`,
     });
     setChatMenuOpen(false);
   };
+
+  // Filtered contacts and communities for responsive sidebar
+  const filteredContacts = useMemo(() => {
+    const directContacts = contacts.filter((c) => c._id !== user?._id);
+    if (!searchQuery.trim()) return directContacts;
+    const q = searchQuery.toLowerCase();
+    return directContacts.filter(
+      (c) =>
+        c.name?.toLowerCase().includes(q) ||
+        c.profile?.college?.toLowerCase().includes(q) ||
+        c.college?.toLowerCase().includes(q)
+    );
+  }, [contacts, user?._id, searchQuery]);
+
+  const filteredCommunities = useMemo(() => {
+    if (!searchQuery.trim()) return communities;
+    const q = searchQuery.toLowerCase();
+    return communities.filter(
+      (c) => c.name?.toLowerCase().includes(q) || c.category?.toLowerCase().includes(q)
+    );
+  }, [communities, searchQuery]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
       {/* Messages Card Workspace */}
       <div className="bg-white rounded-2xl border border-[#DED7CC] shadow-card overflow-hidden h-[calc(100vh-140px)] flex flex-col md:flex-row">
-        {/* Left Sidebar: Conversations & Communities */}
+        {/* Left Sidebar: Conversations & Campus Hubs */}
         <div className="w-full md:w-80 lg:w-96 border-r border-[#DED7CC] flex flex-col bg-[#FAF7F2] shrink-0">
           {/* Top Mode Pill Bar */}
           <div className="p-4 border-b border-[#DED7CC] space-y-3 bg-white">
@@ -373,12 +822,24 @@ const Chat = () => {
                 Campus Hubs
               </button>
             </div>
+
+            {/* Quick Search */}
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-[#74706A]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={mode === "community" ? "Search campus hubs..." : "Search contacts..."}
+                className="w-full pl-8 pr-3 py-1.5 bg-[#FAF7F2] border border-[#DED7CC] rounded-lg text-xs placeholder-[#74706A] focus:outline-none focus:ring-1 focus:ring-[#C65D3A]"
+              />
+            </div>
           </div>
 
           {/* List of Direct Contacts or Communities */}
           <div className="flex-1 overflow-y-auto p-2 space-y-1">
             {mode === "community" ? (
-              communities.length === 0 ? (
+              filteredCommunities.length === 0 ? (
                 <div className="p-8 text-center text-xs text-[#74706A] space-y-2">
                   <Users className="w-8 h-8 mx-auto text-[#74706A]/40" />
                   <p>No community hubs found.</p>
@@ -387,87 +848,35 @@ const Chat = () => {
                   </Button>
                 </div>
               ) : (
-                communities.map((comm) => {
-                  const active = selectedCommunity?._id === comm._id;
-                  return (
-                    <button
-                      key={comm._id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedCommunity(comm);
-                        setSearchParams({ mode: "community", communityId: comm._id });
-                      }}
-                      className={`w-full text-left p-3 rounded-xl flex items-start gap-3 transition-colors ${
-                        active
-                          ? "bg-[#F1EAE0] border border-[#DED7CC] text-[#26364A] font-semibold"
-                          : "hover:bg-white text-[#242424]"
-                      }`}
-                    >
-                      <div className="w-10 h-10 rounded-xl bg-white border border-[#DED7CC] flex items-center justify-center text-[#C65D3A] shrink-0 font-bold text-sm">
-                        <Users className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between">
-                          <p className="text-xs font-semibold text-[#26364A] truncate">{comm.name}</p>
-                          <span className="text-[10px] text-[#74706A]">{comm.memberCount || 1}m</span>
-                        </div>
-                        <p className="text-[11px] text-[#74706A] truncate mt-0.5">
-                          {comm.category || "General Hub"}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })
+                filteredCommunities.map((comm) => (
+                  <CommunityListItem
+                    key={comm._id}
+                    comm={comm}
+                    active={selectedCommunity?._id === comm._id}
+                    onSelect={(activeComm) => {
+                      setSelectedCommunity(activeComm);
+                      setSearchParams({ mode: "community", communityId: activeComm._id });
+                    }}
+                  />
+                ))
               )
+            ) : filteredContacts.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[#74706A] space-y-2">
+                <User className="w-8 h-8 mx-auto text-[#74706A]/40" />
+                <p>No chat conversations yet.</p>
+                <Button variant="outline" size="sm" onClick={() => navigate("/discover")} className="text-xs">
+                  Find Students
+                </Button>
+              </div>
             ) : (
-              contacts.filter((c) => c._id !== user?._id).length === 0 ? (
-                <div className="p-8 text-center text-xs text-[#74706A] space-y-2">
-                  <User className="w-8 h-8 mx-auto text-[#74706A]/40" />
-                  <p>No chat conversations yet.</p>
-                  <Button variant="outline" size="sm" onClick={() => navigate("/discover")} className="text-xs">
-                    Find Students
-                  </Button>
-                </div>
-              ) : (
-                contacts
-                  .filter((c) => c._id !== user?._id)
-                  .map((contact) => {
-                    const active = peerId === contact._id;
-                    return (
-                      <button
-                        key={contact._id}
-                        type="button"
-                        onClick={() => setSearchParams({ mode: "personal", to: contact._id })}
-                        className={`w-full text-left p-3 rounded-xl flex items-center gap-3 transition-colors ${
-                          active
-                            ? "bg-[#F1EAE0] border border-[#DED7CC] text-[#26364A] font-semibold"
-                            : "hover:bg-white text-[#242424]"
-                        }`}
-                      >
-                        {contact.profileImage ? (
-                          <img
-                            src={contact.profileImage}
-                            alt={contact.name}
-                            className="w-10 h-10 rounded-xl object-cover border border-[#DED7CC] shrink-0"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded-xl bg-[#26364A] text-white flex items-center justify-center font-bold text-xs shrink-0">
-                            {contact.name?.[0]?.toUpperCase() || "S"}
-                          </div>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between">
-                            <p className="text-xs font-semibold text-[#26364A] truncate">{contact.name}</p>
-                            <span className="w-2 h-2 rounded-full bg-[#66856A]"></span>
-                          </div>
-                          <p className="text-[11px] text-[#74706A] truncate mt-0.5">
-                            {contact.profile?.college || contact.college || "Student"}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })
-              )
+              filteredContacts.map((contact) => (
+                <ContactListItem
+                  key={contact._id}
+                  contact={contact}
+                  active={peerId === contact._id}
+                  onSelect={(cId) => setSearchParams({ mode: "personal", to: cId })}
+                />
+              ))
             )}
           </div>
         </div>
@@ -483,7 +892,7 @@ const Chat = () => {
                 {mode === "community" ? "Select a Campus Hub" : "Select a Conversation"}
               </h3>
               <p className="text-sm text-[#74706A] max-w-sm">
-                Connect with verified college students or discuss upcoming campus plans and roommate openings.
+                Connect with verified college students or discuss campus plans and roommate openings.
               </p>
             </div>
           ) : (
@@ -589,9 +998,33 @@ const Chat = () => {
                 </div>
               </div>
 
-              {/* Chat Thread Messages */}
-              <div className="flex-1 overflow-y-auto p-6 space-y-4">
-                {loadingChat ? (
+              {/* Chat Thread Messages Container */}
+              <div
+                ref={messagesContainerRef}
+                onScroll={handleScroll}
+                className="flex-1 overflow-y-auto p-6 space-y-4"
+              >
+                {/* Cursor Pagination Button */}
+                {hasMoreOlder && (
+                  <div className="text-center py-2">
+                    <button
+                      type="button"
+                      onClick={loadOlderMessages}
+                      disabled={loadingOlder}
+                      className="text-xs text-[#C65D3A] hover:text-[#A94A2D] font-medium px-3 py-1 bg-white rounded-full border border-[#DED7CC] shadow-xs transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+                    >
+                      {loadingOlder ? (
+                        <>
+                          <Loader2 className="w-3 h-3 animate-spin" /> Loading earlier messages...
+                        </>
+                      ) : (
+                        "↑ Load earlier messages"
+                      )}
+                    </button>
+                  </div>
+                )}
+
+                {loadingChat && messages.length === 0 ? (
                   <div className="py-20 text-center space-y-2">
                     <Loader2 className="w-6 h-6 animate-spin text-[#C65D3A] mx-auto" />
                     <p className="text-xs text-[#74706A]">Loading conversations...</p>
@@ -604,47 +1037,17 @@ const Chat = () => {
                 ) : (
                   messages.map((msg) => {
                     const isMe = getSenderId(msg) === user?._id;
+                    const messageKey = msg._id || msg.clientTempId || Math.random().toString();
 
                     return (
-                      <div
-                        key={msg._id || Math.random()}
-                        className={`flex ${isMe ? "justify-end" : "justify-start"}`}
-                      >
-                        <div
-                          className={`max-w-[75%] sm:max-w-md p-3.5 rounded-2xl text-sm leading-relaxed shadow-xs ${
-                            isMe
-                              ? "bg-[#26364A] text-white rounded-tr-xs"
-                              : "bg-[#F1EAE0] text-[#242424] rounded-tl-xs"
-                          }`}
-                        >
-                          {!isMe && mode === "community" && (
-                            <span className="block text-[11px] font-bold text-[#C65D3A] mb-1">
-                              {msg.sender?.name || "Student"}
-                            </span>
-                          )}
-
-                          {(msg.media?.url || msg.media?.data || msg.imageUrl) && (
-                            <div className="mb-2 rounded-lg overflow-hidden border border-black/10">
-                              <img
-                                src={msg.media?.url || msg.media?.data || msg.imageUrl}
-                                alt="attachment"
-                                className="max-h-60 w-auto object-cover"
-                              />
-                            </div>
-                          )}
-
-                          <p className="whitespace-pre-wrap">{msg.content}</p>
-
-                          <div
-                            className={`flex items-center justify-end gap-1 mt-1 text-[10px] ${
-                              isMe ? "text-gray-300" : "text-[#74706A]"
-                            }`}
-                          >
-                            <span>{formatTime(msg.createdAt || new Date())}</span>
-                            {isMe && <CheckCheck className="w-3 h-3 text-[#D6A84F]" />}
-                          </div>
-                        </div>
-                      </div>
+                      <MessageBubble
+                        key={messageKey}
+                        msg={msg}
+                        isMe={isMe}
+                        mode={mode}
+                        otherName={otherName}
+                        onRetry={retryMessage}
+                      />
                     );
                   })
                 )}
@@ -677,14 +1080,14 @@ const Chat = () => {
                 </div>
               )}
 
-              {/* Message Input Bar */}
+              {/* Message Input Composer */}
               <div className="p-4 bg-white border-t border-[#DED7CC]">
                 {isBlocked ? (
                   <div className="p-3 bg-[#FAF7F2] rounded-xl text-center text-xs text-[#74706A]">
                     You have blocked this student. Unblock from settings to send messages.
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-end gap-2">
                     <input
                       ref={fileInputRef}
                       type="file"
@@ -696,38 +1099,39 @@ const Chat = () => {
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       disabled={isUploading}
-                      className="p-2.5 rounded-xl text-[#74706A] hover:text-[#26364A] hover:bg-[#F1EAE0] transition-colors"
+                      className="p-2.5 rounded-xl text-[#74706A] hover:text-[#26364A] hover:bg-[#F1EAE0] transition-colors mb-0.5"
                       title="Attach file or photo"
                     >
                       {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Paperclip className="w-4 h-4" />}
                     </button>
 
-                    <input
-                      type="text"
+                    <textarea
                       value={input}
-                      onChange={(e) => setInput(e.target.value)}
+                      onChange={handleInputChange}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") {
+                        if (e.key === "Enter" && !e.shiftKey) {
                           e.preventDefault();
                           send();
                         }
                       }}
                       placeholder={
                         mode === "community"
-                          ? `Message ${selectedCommunity?.name}...`
-                          : `Message ${otherName}...`
+                          ? `Message ${selectedCommunity?.name}... (Shift+Enter for newline)`
+                          : `Message ${otherName}... (Shift+Enter for newline)`
                       }
-                      className="flex-1 px-4 py-2.5 bg-[#FAF7F2] border border-[#DED7CC] rounded-xl text-xs text-[#242424] placeholder-[#74706A] focus:outline-none focus:ring-2 focus:ring-[#C65D3A]"
+                      rows={1}
+                      className="flex-1 px-4 py-2.5 bg-[#FAF7F2] border border-[#DED7CC] rounded-xl text-xs text-[#242424] placeholder-[#74706A] focus:outline-none focus:ring-2 focus:ring-[#C65D3A] resize-none max-h-24 leading-normal"
                     />
 
                     <Button
                       variant="hero"
                       size="sm"
                       onClick={send}
-                      disabled={(!input.trim() && !attachedMedia) || isSending}
-                      className="bg-[#C65D3A] text-white hover:bg-[#A94A2D] h-10 px-4 rounded-xl shadow-xs"
+                      disabled={(!input.trim() && !attachedMedia) || isBlocked}
+                      className="bg-[#C65D3A] text-white hover:bg-[#A94A2D] h-10 px-4 rounded-xl shadow-xs shrink-0 mb-0.5"
+                      title="Send message (Enter)"
                     >
-                      {isSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                      <Send className="w-4 h-4" />
                     </Button>
                   </div>
                 )}

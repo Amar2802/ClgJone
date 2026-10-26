@@ -1,162 +1,294 @@
-# 🎓 ClgJone
+# College Zone (ClgJone) 🎓
 
-ClgJone is a modern, student networking and roommate-matching platform. It allows college students to discover compatible roommates based on college, course, and lifestyle choices (e.g. sleep schedules, cleanliness habits, study routines), join college communities, RSVP to college events, and chat in real-time.
+> A modern, full-stack campus lifestyle platform connecting college students with compatible roommates, peer communities, campus events, and an interactive AI campus companion.
+
+[![React](https://img.shields.io/badge/React-18.3.1-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![Node.js](https://img.shields.io/badge/Node.js-20+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Express](https://img.shields.io/badge/Express-4.19.2-000000?logo=express&logoColor=white)](https://expressjs.com/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_8-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![Socket.io](https://img.shields.io/badge/Socket.io-4.7.5-010101?logo=socket.io&logoColor=white)](https://socket.io/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4.17-06B6D4?logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
+[![Tests](https://img.shields.io/badge/Tests-Passing_100%25-success)](https://jestjs.io/)
 
 ---
 
-## 🚀 Key Features
+## 📌 Table of Contents
 
-* **Roommate Matching & Persistent Connections**: Discover and match with compatible roommates within the same college based on shared habits, preferences, and budget. Send, accept, decline, and manage persistent roommate connections (`pending`, `accepted`, `rejected`, `blocked`).
-* **Profile Bookmarking**: Save and bookmark favorite roommate candidates to revisit in your connections dashboard.
-* **Onboarding & Lifestyle Profile Setup**: A multi-step profile builder that establishes student course details, year, budget, and lifestyle habits (Sleep Schedule, Cleanliness, Study habits, etc.).
-* **Simplified Chat Section**: Real-time communication split between **Personal Chat** (one-to-one messages) and **Community Chat** (connecting all students in the same college room) using WebSockets (Socket.io) with typing indicators and read receipts.
-* **College Events Hub**: Create events for your university, view scheduled campus activities, filter by attendance or organizer, and RSVP to build connections.
-* **Student Verification Badge**: Verification workflow supporting verification request via college email (automatic matching for `.edu`, `.ac.in` domains) or student ID badge uploads.
-* **Centralized Account & Privacy Control**: Manage personal details, change passwords, toggle phone/email sharing visibility on your profile, or delete your account.
+- [Overview](#-overview)
+- [Key Features](#-key-features)
+- [Tech Stack](#-tech-stack)
+- [Project Architecture](#-project-architecture)
+- [Directory Structure](#-directory-structure)
+- [Getting Started](#-getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Installation](#installation)
+  - [Environment Variables](#environment-variables)
+  - [Running Locally](#running-locally)
+- [API Reference](#-api-reference)
+- [Testing & Quality Assurance](#-testing--quality-assurance)
+- [Deployment](#-deployment)
+- [Security & Performance](#-security--performance)
+- [Contributing](#-contributing)
+- [License](#-license)
+
+---
+
+## 🌟 Overview
+
+**College Zone (ClgJone)** solves the challenge of finding trustworthy college roommates, study partners, and campus clubs. By combining lifestyle-preference matching algorithms, institutional `.edu` student verification, real-time messaging, and **Flux AI**, College Zone creates a verified, safe, and engaging ecosystem for university life.
+
+Deployed using a high-availability decoupled architecture:
+- **Frontend:** [Vercel](https://vercel.com/) (Single Page Application with TanStack Query caching & optimistic UI)
+- **Backend:** [Render](https://render.com/) (Express API + Socket.io WebSocket server)
+- **Database:** [MongoDB Atlas](https://www.mongodb.com/atlas) (Replica Set with compound query indexing)
+
+---
+
+## ✨ Key Features
+
+### 1. 🏠 Roommate Matching Engine
+- **Lifestyle Alignment:** Matches candidates by sleeping patterns (Early Bird, Night Owl, Flexible), cleanliness habits, noise tolerance, study hours, and monthly budget.
+- **Compatibility Scoring:** Calculates dynamic percentage-based compatibility match scores for each student profile.
+- **Optimistic Connection Management:** Send, accept, ignore, or cancel connection requests instantly without loading lag.
+
+### 2. 🛡️ Verified Student Profiles
+- Institutional student verification using `.edu` email validation or student ID roll credentials.
+- Verified badge displayed across cards and profile pages to build peer trust.
+
+### 3. 💬 Real-Time Messaging & Chat
+- 1-on-1 direct messaging powered by **Socket.io**.
+- Read receipts, active online status indicators, and live typing indicators.
+- Media and document attachment support.
+
+### 4. 🌐 Student Communities & Events
+- Student-led hubs categorized by discipline: *Coding & Tech*, *Sports & Fitness*, *Music & Arts*, *Flatmates & Housing*, and *Entrepreneurship*.
+- Campus study groups, hackathons, and event RSVP management.
+
+### 5. 🤖 Flux AI — Campus Companion
+- Embedded intelligent campus assistant providing immediate answers regarding roommate discovery, student verification, and club participation.
+- Collapsible vertical suggested question cards with natural multiline text wrapping.
+- Warm, accessible color scheme, typing animation, and responsive layout.
+
+### 6. 📊 Real Aggregated Platform Analytics
+- Live database-driven counts: Verified Students, Active Campuses, Confirmed Matches, and Campus Clubs.
+- Built-in 30-second server memory cache with truthful fallback labels (`"Coming soon"`).
 
 ---
 
 ## 🛠️ Tech Stack
 
-* **Frontend**: React, React Router Dom, Framer Motion, TailwindCSS, Lucide icons, Shadcn UI / Radix primitives
-* **Backend**: Node.js, Express.js, Socket.io (WebSockets), Winston Logger, Helmet security, Express Rate Limit
-* **Database**: MongoDB & Mongoose ODM
-* **Testing**: Jest & Supertest (Server Integration), React Testing Library / Jest (Client Unit)
-* **CI/CD**: GitHub Actions
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React 18, React Router v6, TanStack React Query v5, Tailwind CSS, Radix UI Primitives, Lucide React, Framer Motion |
+| **Backend** | Node.js (ES Modules), Express.js, Socket.io, Mongoose (MongoDB ODM), Joi validation, Winston Logger |
+| **Authentication** | JWT (JSON Web Tokens), BCrypt.js password hashing, Google OAuth 2.0 |
+| **Security** | Helmet HTTP security headers, CORS origin whitelisting, Express Rate Limiter |
+| **Testing** | Jest, Supertest, React Testing Library, CRACO |
 
 ---
 
-## 📁 Project Structure
+## 🏗️ Project Architecture
 
 ```
-ClgJone/
-├── client/                     # Frontend Application React Code
-│   ├── public/                 # Icons, assets, manifest, and index.html template
-│   └── src/
-│       ├── components/         # Reusable UI elements (AppShell, Button, Dialog)
-│       ├── context/            # AuthContext.jsx for session management
-│       ├── hooks/              # Custom React hooks (toast alerts)
-│       ├── pages/              # App views (Landing, Chat, Dashboard, Profile, EditProfile)
-│       ├── services/           # api.js fetch wrappers (HTTP requests with Bearer auth)
-│       └── utils/              # Socket connections, class name mergers
-├── server/                     # Backend API & WebSocket Server
-│   ├── controllers/            # Request handlers (auth, connections, profiles, events, messages)
-│   ├── middleware/             # Express middlewares (auth protection, validators)
-│   ├── models/                 # Mongoose schemas (User, Connection, Message, Event, Notification)
-│   ├── routes/                 # Express API routes definition
-│   ├── utils/                  # Winston logger, database connection resolver
-│   ├── validators/             # Joi request validation schemas
-│   └── tests/                  # Integration tests (auth, connections, profiles, health)
+                  ┌────────────────────────────────────────┐
+                  │          Client (React 18 SPA)         │
+                  │  Vercel Edge CDN • Tailwind • Query v5  │
+                  └───────────────────┬────────────────────┘
+                                      │
+                         REST (HTTPS) │ WebSocket (WSS)
+                                      ▼
+                  ┌────────────────────────────────────────┐
+                  │       Backend API (Express & Node)     │
+                  │   Render • JWT Auth • Socket.io Hub    │
+                  └───────────────────┬────────────────────┘
+                                      │
+                                      ▼
+                  ┌────────────────────────────────────────┐
+                  │            MongoDB Atlas               │
+                  │   Users • Connections • Messages •     │
+                  │       Communities • Events             │
+                  └────────────────────────────────────────┘
 ```
 
 ---
 
-## ⚙️ Getting Started
+## 📂 Directory Structure
+
+```plaintext
+College-Zone/
+├── client/                          # React Frontend
+│   ├── public/                      # Static assets & index.html
+│   ├── src/
+│   │   ├── components/              # Shared UI components (AppShell, Flux AI, Modals)
+│   │   │   ├── ui/                  # Radix UI primitives & buttons
+│   │   │   ├── AiAssistant.jsx      # Flux AI Campus Companion
+│   │   │   ├── AppShell.jsx         # Persistent navigation shell & route outlet
+│   │   │   └── ConnectionActions.jsx# Rapid optimistic connection buttons
+│   │   ├── context/                 # React Contexts (AuthContext)
+│   │   ├── hooks/                   # Custom hooks & React Query mutations (useAppData)
+│   │   ├── pages/                   # Application views (Dashboard, Roommates, Chat, Profile...)
+│   │   ├── services/                # Axios / Fetch HTTP API client interceptor
+│   │   ├── tests/                   # Frontend Jest test suites
+│   │   ├── App.jsx                  # Root router & QueryClient configuration
+│   │   └── index.css                # Tailwind global design tokens & utilities
+│   ├── craco.config.js              # CRACO build & alias configuration
+│   └── package.json
+│
+├── server/                          # Express Backend API
+│   ├── controllers/                 # Route controllers (auth, connections, stats, messages...)
+│   ├── middleware/                  # Auth verification, rate limiting, error handlers
+│   ├── models/                      # Mongoose schemas (User, Connection, Message, Community...)
+│   ├── routes/                      # Express route endpoints
+│   ├── tests/                       # Backend Jest & Supertest integration tests
+│   ├── utils/                       # DB connector, Winston logger, environment config
+│   ├── server.js                    # Server bootstrap & Socket.io initialization
+│   └── package.json
+│
+├── package.json                     # Root orchestrator scripts
+└── README.md                        # Documentation
+```
+
+---
+
+## 🚀 Getting Started
 
 ### Prerequisites
-* **Node.js** (v16.x or higher)
-* **MongoDB** (local installation on port `27017` or Atlas cloud URI)
-* **npm** (v8.x or higher)
+
+Ensure the following are installed on your machine:
+- **Node.js** `>= 18.0.0`
+- **npm** `>= 9.0.0`
+- **MongoDB** (Local instance or MongoDB Atlas connection URI)
 
 ### Installation
-1. Clone the repository to your local machine.
-2. Install all dependencies for both root, frontend, and backend packages:
-   ```bash
-   npm run install-all
-   ```
+
+Clone the repository and install dependencies for all packages:
+
+```bash
+# Clone the repository
+git clone https://github.com/Amar2802/ClgJone.git
+cd ClgJone
+
+# Install root, client, and server dependencies
+npm run install-all
+```
 
 ---
 
-## 🔑 Environment Variables Setup
+### Environment Variables
 
-Configure the environment files to set up database endpoints and connection strings.
-
-### Server Config
+#### 1. Backend (`server/.env`)
 Create a `.env` file in the `server/` directory:
+
 ```env
 PORT=5000
-MONGO_URL=mongodb://127.0.0.1:27017/clgjone
-JWT_SECRET=your_jwt_secret_key_here
-GOOGLE_CLIENT_ID=your_google_client_id_here
+NODE_ENV=development
+MONGO_URI=mongodb+srv://<username>:<password>@cluster.mongodb.net/collegezone?retryWrites=true&w=majority
+JWT_SECRET=your_super_secret_jwt_key_here_min_32_chars
+JWT_EXPIRE=30d
+CLIENT_URL=http://localhost:3000
+GOOGLE_CLIENT_ID=your_google_oauth_client_id.apps.googleusercontent.com
 ```
 
-### Client Config
+#### 2. Frontend (`client/.env`)
 Create a `.env` file in the `client/` directory:
+
 ```env
 REACT_APP_API_URL=http://localhost:5000
-REACT_APP_GOOGLE_CLIENT_ID=your_google_client_id_here
+REACT_APP_GOOGLE_CLIENT_ID=your_google_oauth_client_id.apps.googleusercontent.com
 ```
 
 ---
 
-## 🎮 Running the Application
+### Running Locally
 
-To run the client and server concurrently in development mode:
+Start both the backend API and frontend dev server concurrently:
+
 ```bash
-# From the root folder
+# From the root directory:
 npm run dev
 ```
-* **Frontend**: http://localhost:3000
-* **Backend API**: http://localhost:5000
 
-### Production Build & Launch
-Build the React production assets and launch the backend in production mode:
-```bash
-# Build client bundle
-npm run build
-
-# Start the backend production server
-npm start
-```
+- **Frontend Client:** [http://localhost:3000](http://localhost:3000)
+- **Backend API:** [http://localhost:5000](http://localhost:5000)
+- **API Health Check:** [http://localhost:5000/api/health](http://localhost:5000/api/health)
 
 ---
 
-## 🧪 Testing
+## 📡 API Reference
 
-Both client and server come equipped with automated test suites:
+### Authentication (`/api/auth`)
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | Public | Register new student account |
+| `POST` | `/api/auth/login` | Public | Authenticate user & issue JWT |
+| `POST` | `/api/auth/google` | Public | Google OAuth login / registration |
+| `GET` | `/api/auth/me` | Protected | Fetch current authenticated user |
+
+### Connections (`/api/connections`)
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/connections` | Protected | Get accepted, pending incoming, and outgoing connections |
+| `POST` | `/api/connections/request` | Protected | Send a connection request to a student |
+| `PUT` | `/api/connections/:id` | Protected | Accept or reject connection request |
+| `DELETE` | `/api/connections/:id` | Protected | Disconnect or cancel pending request |
+
+### Platform Statistics (`/api/stats`)
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/stats` | Public | Get verified students, active campuses, matches, and clubs |
+
+---
+
+## 🧪 Testing & Quality Assurance
+
+Both frontend and backend contain automated test suites.
+
+### Run All Tests
 ```bash
-# Run both frontend and backend tests
 npm test
-
-# Run backend tests only
-npm run test --prefix server
-
-# Run frontend tests only
-npm run test --prefix client
 ```
+
+### Run Frontend Unit Tests
+```bash
+npm test --prefix client -- --watchAll=false
+```
+*Validates token persistence, API request interceptors, AuthContext resilience, and utility helpers.*
+
+### Run Backend Integration Tests
+```bash
+npm test --prefix server
+```
+*Validates auth flows, connection states, message transactions, and caching with Supertest.*
 
 ---
 
-## 🔌 API Documentation
+## 🚢 Deployment
 
-| Method | Endpoint | Description | Protected |
-| :--- | :--- | :--- | :--- |
-| **POST** | `/api/auth/signup` / `/register` | Register a new student account | No |
-| **POST** | `/api/auth/login` | Log in and receive JWT token | No |
-| **POST** | `/api/auth/logout` | Log out and end session | No |
-| **GET** | `/api/auth/me` / `/api/users/me` | Fetch currently authenticated user | Yes |
-| **GET** | `/api/users` | List students for discovery & roommate matching | Yes |
-| **GET** | `/api/users/:id` | Fetch public student profile by ID | Yes |
-| **PUT** | `/api/users/profile` / `/api/profile`| Update student profile & lifestyle preferences | Yes |
-| **GET** | `/api/users/saved` | Get user's saved/bookmarked roommate profiles | Yes |
-| **POST** | `/api/users/:userId/save` | Toggle save/bookmark for a roommate profile | Yes |
-| **GET** | `/api/connections` | List user's connections (accepted, pending incoming, sent) | Yes |
-| **POST** | `/api/connections/request` | Send a roommate connection request | Yes |
-| **PATCH** | `/api/connections/:id` | Accept, reject, or block a connection request | Yes |
-| **DELETE** | `/api/connections/:id` | Cancel or remove a connection | Yes |
-| **GET** | `/api/connections/status/:targetId`| Check connection status with specific student | Yes |
-| **GET** | `/api/profile` | Retrieve own profile data & completion percentage | Yes |
-| **PUT** | `/api/profile/preferences` | Update roommate matching habits | Yes |
-| **PUT** | `/api/profile/privacy` | Change phone, email, and social visibility settings | Yes |
-| **POST** | `/api/profile/image` | Upload profile image or cover banner | Yes |
-| **PUT** | `/api/profile/verify` | Submit email or ID badge verification | Yes |
-| **GET** | `/api/notifications` | List user notifications & unread count | Yes |
-| **PATCH** | `/api/notifications/:id/read` | Mark individual notification as read | Yes |
-| **PATCH** | `/api/notifications/read-all` | Mark all user notifications as read | Yes |
-| **GET** | `/api/events` | List all college events with RSVP status | Yes |
-| **POST** | `/api/events` | Create a new campus event | Yes |
-| **PUT** | `/api/events/:eventId/rsvp` | Toggle attending status for a campus event | Yes |
-| **GET** | `/api/messages/:peerId` | Get message history in personal chat room | Yes |
-| **POST** | `/api/messages` | Send a direct message | Yes |
-| **GET** | `/api/messages/community` | Retrieve community message board history | Yes |
-| **POST** | `/api/messages/community` | Send message to campus community room | Yes |
+### Frontend (Vercel)
+1. Link your GitHub repository to Vercel.
+2. Set Root Directory to `client`.
+3. Set Build Command to `npm run build` and Output Directory to `build`.
+4. Configure `REACT_APP_API_URL` to your production Render URL.
+
+### Backend (Render)
+1. Create a **Web Service** on Render pointing to your repository.
+2. Set Root Directory to `server`.
+3. Set Build Command to `npm install`.
+4. Set Start Command to `npm start`.
+5. Populate environment variables (`MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`).
+
+---
+
+## 🔒 Security & Performance Features
+
+- **JWT Session Persistence:** Valid credentials persist securely across page refreshes and tab closures without logging out on temporary network interruptions.
+- **In-Memory Cache:** 30-second TTL cache on high-traffic `/api/stats` endpoint to protect MongoDB from query spikes.
+- **Bi-Directional Query Indexing:** Compound indexes on `Connection` (`{ requester: 1, recipient: 1 }` and `{ recipient: 1, requester: 1 }`) eliminate full collection scans.
+- **Rate Limiting:** Dedicated express rate limiters for auth endpoints (`authLimiter`) and general API calls (`apiLimiter`).
+- **Security Headers:** Enforced via `helmet` protection with strict CORS origin verification.
+
+---
+
+## 📄 License
+
+This project is licensed under the [MIT License](LICENSE).

@@ -9,6 +9,7 @@ export const QUERY_KEYS = {
   notifications: ["notifications"],
   events: ["events"],
   communities: ["communities"],
+  stats: ["stats"],
 };
 
 // 1. All Users (Student Candidates)
@@ -129,9 +130,21 @@ export const useToggleSaveMutation = () => {
   });
 };
 
-// 8. Connection Status Mutation with Invalidation
+// 8. Public Platform Stats
+export const useStatsQuery = (options = {}) => {
+  return useQuery({
+    queryKey: QUERY_KEYS.stats,
+    queryFn: () => api.get("/api/stats"),
+    staleTime: 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+    ...options,
+  });
+};
+
+// 9. Connection Status Mutation with Full Optimistic Updates
 export const useConnectionMutation = () => {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
 
   return useMutation({
     mutationFn: ({ action, targetUserId, connectionId, status }) => {
@@ -144,7 +157,95 @@ export const useConnectionMutation = () => {
       }
       throw new Error(`Unsupported action: ${action}`);
     },
-    onSuccess: () => {
+    onMutate: async ({ action, targetUserId, connectionId, status }) => {
+      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.connections });
+      const previousConnections = queryClient.getQueryData(QUERY_KEYS.connections) || {
+        accepted: [],
+        pendingIncoming: [],
+        pendingOutgoing: [],
+        connections: [],
+      };
+
+      queryClient.setQueryData(QUERY_KEYS.connections, (old = previousConnections) => {
+        const next = {
+          ...old,
+          accepted: [...(old.accepted || [])],
+          pendingIncoming: [...(old.pendingIncoming || [])],
+          pendingOutgoing: [...(old.pendingOutgoing || [])],
+          connections: [...(old.connections || [])],
+        };
+
+        const targetIdStr = targetUserId?.toString();
+        const connIdStr = connectionId?.toString();
+
+        if (action === "request" && targetIdStr) {
+          const tempConn = {
+            _id: `temp-${Date.now()}`,
+            requester: { _id: user?._id || "me", name: user?.name || "Me" },
+            recipient: { _id: targetIdStr },
+            status: "pending",
+            isOptimistic: true,
+          };
+          next.pendingOutgoing = [tempConn, ...next.pendingOutgoing];
+          next.connections = [tempConn, ...next.connections];
+        } else if (action === "update" && connIdStr) {
+          const matchIndex = next.pendingIncoming.findIndex(
+            (c) => (c._id || c.id)?.toString() === connIdStr
+          );
+          if (matchIndex !== -1) {
+            const item = next.pendingIncoming[matchIndex];
+            next.pendingIncoming = next.pendingIncoming.filter((_, idx) => idx !== matchIndex);
+            if (status === "accepted") {
+              const acceptedItem = { ...item, status: "accepted" };
+              next.accepted = [acceptedItem, ...next.accepted];
+              next.connections = next.connections.map((c) =>
+                (c._id || c.id)?.toString() === connIdStr ? acceptedItem : c
+              );
+            } else {
+              next.connections = next.connections.filter(
+                (c) => (c._id || c.id)?.toString() !== connIdStr
+              );
+            }
+          }
+        } else if (action === "cancel" && connIdStr) {
+          next.pendingOutgoing = next.pendingOutgoing.filter(
+            (c) => (c._id || c.id)?.toString() !== connIdStr
+          );
+          next.connections = next.connections.filter(
+            (c) => (c._id || c.id)?.toString() !== connIdStr
+          );
+        }
+
+        return next;
+      });
+
+      return { previousConnections };
+    },
+    onError: (err, variables, context) => {
+      if (context?.previousConnections) {
+        queryClient.setQueryData(QUERY_KEYS.connections, context.previousConnections);
+      }
+    },
+    onSuccess: (data, variables) => {
+      if (variables.action === "request" && data?._id) {
+        queryClient.setQueryData(QUERY_KEYS.connections, (old) => {
+          if (!old) return old;
+          const replaceTemp = (list = []) =>
+            list.map((c) =>
+              c.isOptimistic &&
+              (c.recipient?._id || c.recipient)?.toString() === variables.targetUserId?.toString()
+                ? { ...data, isOptimistic: false }
+                : c
+            );
+          return {
+            ...old,
+            connections: replaceTemp(old.connections),
+            pendingOutgoing: replaceTemp(old.pendingOutgoing),
+          };
+        });
+      }
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections });
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.notifications });
     },

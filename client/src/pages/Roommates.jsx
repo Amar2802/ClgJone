@@ -160,6 +160,7 @@ const Roommates = () => {
   }, [candidates, user, searchArea, selectedBudget, selectedSleep, selectedCleanliness]);
 
   const handleSendConnection = async (targetUserId) => {
+    if (!targetUserId || actionLoadingId) return;
     try {
       setActionLoadingId(targetUserId);
       await connectionMutation.mutateAsync({ action: "request", targetUserId });
@@ -172,6 +173,7 @@ const Roommates = () => {
   };
 
   const handleUpdateConnection = async (connId, status) => {
+    if (!connId || actionLoadingId) return;
     try {
       setActionLoadingId(connId);
       await connectionMutation.mutateAsync({ action: "update", connectionId: connId, status });
@@ -184,6 +186,7 @@ const Roommates = () => {
   };
 
   const handleRemoveConnection = async (connId) => {
+    if (!connId || actionLoadingId) return;
     try {
       setActionLoadingId(connId);
       await connectionMutation.mutateAsync({ action: "cancel", connectionId: connId });
@@ -346,7 +349,9 @@ const Roommates = () => {
             const conn = getConnectionStatus(connections, student._id);
             const isSaved = savedIds.includes(student._id);
             const isVerified = student.verificationStatus === "verified";
-            const isLoadingAction = actionLoadingId === student._id || actionLoadingId === conn.id;
+            const isLoadingAction = Boolean(
+              actionLoadingId && (actionLoadingId === student._id || (conn.id && actionLoadingId === conn.id))
+            );
 
             return (
               <div

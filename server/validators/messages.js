@@ -18,6 +18,8 @@ export const sendMessageSchema = Joi.object({
       }),
     content: Joi.string().allow("").optional().default(""),
     imageUrl: Joi.string().allow("").optional(),
+    clientTempId: Joi.string().allow("").optional(),
+    tempId: Joi.string().allow("").optional(),
     media: Joi.alternatives().try(
       Joi.object({
         url: Joi.string().allow("").optional(),
@@ -42,6 +44,8 @@ export const sendCommunityMessageSchema = Joi.object({
   body: Joi.object({
     content: Joi.string().allow("").optional().default(""),
     imageUrl: Joi.string().allow("").optional(),
+    clientTempId: Joi.string().allow("").optional(),
+    tempId: Joi.string().allow("").optional(),
     communityId: Joi.string().trim().allow("").optional(),
     roomId: Joi.string().trim().allow("").optional(),
     media: Joi.alternatives().try(

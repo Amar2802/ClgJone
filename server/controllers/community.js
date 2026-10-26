@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import Community from "../models/Community.js";
 import Message from "../models/Message.js";
+import logger from "../utils/logger.js";
 import { buildMediaPayload } from "./messages.js";
 
 // @desc    Create a new community
@@ -289,14 +290,28 @@ export const getCommunityMessages = async (req, res, next) => {
       throw new Error("Community not found");
     }
 
-    const query = Message.find({
+    const filter = {
       chatType: "community",
       roomId: community._id.toString(),
-    })
-      .populate("sender", "name profileImage")
-      .sort({ createdAt: 1 });
+    };
 
-    const messages = typeof query?.lean === "function" ? await query.lean() : await query;
+    if (req.query.before) {
+      filter.createdAt = { $lt: new Date(req.query.before) };
+    }
+
+    let query = Message.find(filter).populate("sender", "name profileImage");
+
+    const limit = parseInt(req.query.limit, 10);
+    if (!isNaN(limit) && limit > 0 && typeof query.limit === "function") {
+      query = query.sort({ createdAt: -1 }).limit(limit);
+    } else {
+      query = query.sort({ createdAt: 1 });
+    }
+
+    let messages = typeof query?.lean === "function" ? await query.lean() : await query;
+    if (!isNaN(limit) && limit > 0 && Array.isArray(messages)) {
+      messages = [...messages].reverse();
+    }
 
     res.json(messages);
   } catch (error) {
@@ -308,6 +323,7 @@ export const getCommunityMessages = async (req, res, next) => {
 // @route   POST /api/communities/:id/messages
 // @access  Private
 export const sendCommunityMessageFromCommunityRoute = async (req, res, next) => {
+  const startTime = Date.now();
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       res.status(400);
@@ -315,6 +331,7 @@ export const sendCommunityMessageFromCommunityRoute = async (req, res, next) => 
     }
 
     const { content, imageUrl, media } = req.body;
+    const clientTempId = req.body.clientTempId || req.body.tempId;
     const senderId = req.user._id;
 
     const trimmedContent = typeof content === "string" ? content.trim() : "";
@@ -343,6 +360,18 @@ export const sendCommunityMessageFromCommunityRoute = async (req, res, next) => 
 
     const targetRoomId = community._id.toString();
 
+    // Idempotency check: prevent duplicate message persistence
+    if (clientTempId) {
+      const existing = await Message.findOne({
+        sender: senderId,
+        clientTempId,
+      }).populate("sender", "name profileImage");
+
+      if (existing) {
+        return res.status(200).json(existing);
+      }
+    }
+
     const message = await Message.create({
       chatType: "community",
       roomId: targetRoomId,
@@ -350,16 +379,20 @@ export const sendCommunityMessageFromCommunityRoute = async (req, res, next) => 
       content: trimmedContent,
       imageUrl: normalizedMedia?.url || imageUrl || undefined,
       media: normalizedMedia,
+      clientTempId: clientTempId || undefined,
     });
 
     const populated = await Message.findById(message._id).populate("sender", "name profileImage");
     const io = req.app.get("io");
     if (io) {
-      const messageJson = populated.toJSON();
+      const messageJson = typeof populated.toJSON === "function" ? populated.toJSON() : populated;
+      if (clientTempId) {
+        messageJson.clientTempId = clientTempId;
+      }
       io.to(`community:${targetRoomId}`).emit("community_message", messageJson);
-      io.to(`community:${targetRoomId}`).emit("message", messageJson);
-      io.to(`community:${targetRoomId}`).emit("new_message", messageJson);
-      io.to(senderId.toString()).emit("community_message", messageJson);
+      logger.info(
+        `Community message emitted to room ${targetRoomId} by ${senderId} [${Date.now() - startTime}ms]`
+      );
     }
 
     res.status(201).json(populated);

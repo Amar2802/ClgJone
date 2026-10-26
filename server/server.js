@@ -102,14 +102,29 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("typing", (data) => {
-    const { senderId, receiverId } = data;
-    io.to(receiverId).emit("typing", { senderId });
+  socket.on("leave_community", (roomId) => {
+    if (roomId) {
+      socket.leave(`community:${roomId}`);
+      logger.info(`Socket ${socket.id} left community room ${roomId}`);
+    }
   });
 
-  socket.on("stop_typing", (data) => {
-    const { senderId, receiverId } = data;
-    io.to(receiverId).emit("stop_typing", { senderId });
+  socket.on("typing", (data = {}) => {
+    const { senderId, receiverId, roomId } = data;
+    if (receiverId) {
+      io.to(receiverId.toString()).emit("typing", { senderId, receiverId, isTyping: true });
+    } else if (roomId) {
+      socket.to(`community:${roomId}`).emit("typing", { senderId, roomId, isTyping: true });
+    }
+  });
+
+  socket.on("stop_typing", (data = {}) => {
+    const { senderId, receiverId, roomId } = data;
+    if (receiverId) {
+      io.to(receiverId.toString()).emit("stop_typing", { senderId, receiverId, isTyping: false });
+    } else if (roomId) {
+      socket.to(`community:${roomId}`).emit("stop_typing", { senderId, roomId, isTyping: false });
+    }
   });
 
   socket.on("disconnect", () => {

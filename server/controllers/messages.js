@@ -62,18 +62,33 @@ export const getChatLogs = async (req, res, next) => {
       throw new Error("Invalid user ID format");
     }
 
-    const query = Message.find({
+    const filter = {
       chatType: "personal",
       $or: [
         { sender: userId, receiver: otherUserId },
         { sender: otherUserId, receiver: userId },
       ],
-    })
-      .populate("sender", "name profileImage")
-      .populate("receiver", "name profileImage")
-      .sort({ createdAt: 1 });
+    };
 
-    const messages = typeof query?.lean === "function" ? await query.lean() : await query;
+    if (req.query.before) {
+      filter.createdAt = { $lt: new Date(req.query.before) };
+    }
+
+    let query = Message.find(filter)
+      .populate("sender", "name profileImage")
+      .populate("receiver", "name profileImage");
+
+    const limit = parseInt(req.query.limit, 10);
+    if (!isNaN(limit) && limit > 0 && typeof query.limit === "function") {
+      query = query.sort({ createdAt: -1 }).limit(limit);
+    } else {
+      query = query.sort({ createdAt: 1 });
+    }
+
+    let messages = typeof query?.lean === "function" ? await query.lean() : await query;
+    if (!isNaN(limit) && limit > 0 && Array.isArray(messages)) {
+      messages = [...messages].reverse();
+    }
 
     res.json(messages);
   } catch (error) {
@@ -93,14 +108,28 @@ export const getCommunityChatLogs = async (req, res, next) => {
     }
 
     const roomId = normalizeRoomId(college);
-    const query = Message.find({
+    const filter = {
       chatType: "community",
       roomId,
-    })
-      .populate("sender", "name profileImage")
-      .sort({ createdAt: 1 });
+    };
 
-    const messages = typeof query?.lean === "function" ? await query.lean() : await query;
+    if (req.query.before) {
+      filter.createdAt = { $lt: new Date(req.query.before) };
+    }
+
+    let query = Message.find(filter).populate("sender", "name profileImage");
+
+    const limit = parseInt(req.query.limit, 10);
+    if (!isNaN(limit) && limit > 0 && typeof query.limit === "function") {
+      query = query.sort({ createdAt: -1 }).limit(limit);
+    } else {
+      query = query.sort({ createdAt: 1 });
+    }
+
+    let messages = typeof query?.lean === "function" ? await query.lean() : await query;
+    if (!isNaN(limit) && limit > 0 && Array.isArray(messages)) {
+      messages = [...messages].reverse();
+    }
 
     res.json({
       roomId,
@@ -148,9 +177,11 @@ export const getChatMedia = async (req, res, next) => {
 // @route   POST /api/messages
 // @access  Private
 export const sendMessage = async (req, res, next) => {
+  const startTime = Date.now();
   try {
     const receiverId = req.body.receiverId || req.body.recipient;
     const { content, imageUrl, media } = req.body;
+    const clientTempId = req.body.clientTempId || req.body.tempId;
     const senderId = req.user._id;
 
     if (!receiverId) {
@@ -178,6 +209,20 @@ export const sendMessage = async (req, res, next) => {
       throw new Error("Message content or media is required");
     }
 
+    // Idempotency check: prevent duplicate message persistence on client retry
+    if (clientTempId) {
+      const existing = await Message.findOne({
+        sender: senderId,
+        clientTempId,
+      })
+        .populate("sender", "name profileImage")
+        .populate("receiver", "name profileImage");
+
+      if (existing) {
+        return res.status(200).json(existing);
+      }
+    }
+
     const receiver = await User.findById(receiverId);
     if (!receiver) {
       res.status(404);
@@ -191,13 +236,15 @@ export const sendMessage = async (req, res, next) => {
       content: trimmedContent,
       imageUrl: normalizedMedia?.url || imageUrl || undefined,
       media: normalizedMedia,
+      clientTempId: clientTempId || undefined,
     });
 
     const populated = await Message.findById(message._id)
       .populate("sender", "name profileImage")
       .populate("receiver", "name profileImage");
 
-    const notification = await createNotification(req, {
+    // Asynchronously create and deliver notifications without blocking chat latency
+    createNotification(req, {
       user: receiverId,
       type: "message",
       title: "New message",
@@ -207,19 +254,21 @@ export const sendMessage = async (req, res, next) => {
         senderId: senderId.toString(),
         messageId: message._id.toString(),
       },
+    }).catch((err) => {
+      logger.error("Error creating message notification:", { error: err.message });
     });
 
     const io = req.app.get("io");
     if (io) {
-      const messageJson = populated.toJSON();
+      const messageJson = typeof populated.toJSON === "function" ? populated.toJSON() : populated;
+      if (clientTempId) {
+        messageJson.clientTempId = clientTempId;
+      }
       io.to(receiverId.toString()).emit("receive_message", messageJson);
       io.to(senderId.toString()).emit("receive_message", messageJson);
-      io.to(receiverId.toString()).emit("message", messageJson);
-      io.to(senderId.toString()).emit("message", messageJson);
-      io.to(receiverId.toString()).emit("new_message", messageJson);
-      io.to(senderId.toString()).emit("new_message", messageJson);
-      io.to(receiverId.toString()).emit("notification", notification.toJSON());
-      logger.info(`Personal message emitted from ${senderId} to ${receiverId}`);
+      logger.info(
+        `Personal message emitted from ${senderId} to ${receiverId} [${Date.now() - startTime}ms]`
+      );
     }
 
     res.status(201).json(populated);
@@ -232,8 +281,10 @@ export const sendMessage = async (req, res, next) => {
 // @route   POST /api/messages/community
 // @access  Private
 export const sendCommunityMessage = async (req, res, next) => {
+  const startTime = Date.now();
   try {
     const { content, imageUrl, media, communityId, roomId: rawRoomId } = req.body;
+    const clientTempId = req.body.clientTempId || req.body.tempId;
     const senderId = req.user._id;
 
     let targetRoomId = rawRoomId;
@@ -270,6 +321,18 @@ export const sendCommunityMessage = async (req, res, next) => {
       throw new Error("Message content or media is required");
     }
 
+    // Idempotency check: prevent duplicate message persistence on client retry
+    if (clientTempId) {
+      const existing = await Message.findOne({
+        sender: senderId,
+        clientTempId,
+      }).populate("sender", "name profileImage");
+
+      if (existing) {
+        return res.status(200).json(existing);
+      }
+    }
+
     const message = await Message.create({
       chatType: "community",
       roomId: targetRoomId,
@@ -277,17 +340,20 @@ export const sendCommunityMessage = async (req, res, next) => {
       content: trimmedContent,
       imageUrl: normalizedMedia?.url || imageUrl || undefined,
       media: normalizedMedia,
+      clientTempId: clientTempId || undefined,
     });
 
     const populated = await Message.findById(message._id).populate("sender", "name profileImage");
     const io = req.app.get("io");
     if (io) {
-      const messageJson = populated.toJSON();
+      const messageJson = typeof populated.toJSON === "function" ? populated.toJSON() : populated;
+      if (clientTempId) {
+        messageJson.clientTempId = clientTempId;
+      }
       io.to(`community:${targetRoomId}`).emit("community_message", messageJson);
-      io.to(`community:${targetRoomId}`).emit("message", messageJson);
-      io.to(`community:${targetRoomId}`).emit("new_message", messageJson);
-      io.to(senderId.toString()).emit("community_message", messageJson);
-      logger.info(`Community message emitted in room ${targetRoomId} by ${senderId}`);
+      logger.info(
+        `Community message emitted in room ${targetRoomId} by ${senderId} [${Date.now() - startTime}ms]`
+      );
     }
 
     res.status(201).json(populated);

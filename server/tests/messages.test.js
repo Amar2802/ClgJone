@@ -16,6 +16,7 @@ describe("Messages Controller & Routes", () => {
   let messageCreateSpy;
   let messageFindSpy;
   let messageFindByIdSpy;
+  let messageFindOneSpy;
   let communityFindByIdSpy;
 
   beforeAll(() => {
@@ -23,6 +24,7 @@ describe("Messages Controller & Routes", () => {
     messageCreateSpy = jest.spyOn(Message, "create");
     messageFindSpy = jest.spyOn(Message, "find");
     messageFindByIdSpy = jest.spyOn(Message, "findById");
+    messageFindOneSpy = jest.spyOn(Message, "findOne");
     communityFindByIdSpy = jest.spyOn(Community, "findById");
   });
 
@@ -38,6 +40,7 @@ describe("Messages Controller & Routes", () => {
     messageCreateSpy.mockReset();
     messageFindSpy.mockReset();
     messageFindByIdSpy.mockReset();
+    messageFindOneSpy.mockReset();
     communityFindByIdSpy.mockReset();
 
     // Default authenticated sender user mock
@@ -189,6 +192,36 @@ describe("Messages Controller & Routes", () => {
         .expect(201);
 
       expect(res.body).toHaveProperty("content", "Compatibility test");
+    });
+
+    it("should succeed and return existing message when clientTempId matches (idempotency)", async () => {
+      const tempId = "tmp_client_unique_123";
+      const mockMsg = {
+        _id: new mongoose.Types.ObjectId(),
+        sender: senderId,
+        receiver: receiverId,
+        content: "Already persisted message",
+        clientTempId: tempId,
+        createdAt: new Date(),
+        toJSON: function () {
+          return this;
+        },
+      };
+
+      messageFindOneSpy.mockReturnValue({
+        populate: jest.fn().mockReturnValue({
+          populate: jest.fn().mockResolvedValue(mockMsg),
+        }),
+      });
+
+      const res = await request(app)
+        .post("/api/messages")
+        .set("Authorization", `Bearer ${token}`)
+        .send({ receiverId, content: "Already persisted message", clientTempId: tempId })
+        .expect(200);
+
+      expect(res.body).toHaveProperty("content", "Already persisted message");
+      expect(messageCreateSpy).not.toHaveBeenCalled();
     });
 
     it("should succeed when sending base64 media attachment", async () => {
@@ -348,6 +381,29 @@ describe("Messages Controller & Routes", () => {
 
       expect(Array.isArray(res.body)).toBe(true);
       expect(res.body.length).toBe(2);
+    });
+
+    it("should support limit pagination for faster conversation loading", async () => {
+      const mockQuery = {
+        populate: jest.fn().mockReturnThis(),
+        sort: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockReturnThis(),
+        lean: jest.fn().mockResolvedValue([
+          { _id: "msg2", content: "Latest message", sender: receiverId, receiver: senderId },
+          { _id: "msg1", content: "Hello", sender: senderId, receiver: receiverId },
+        ]),
+      };
+
+      messageFindSpy.mockReturnValue(mockQuery);
+
+      const res = await request(app)
+        .get(`/api/messages/${receiverId}?limit=10`)
+        .set("Authorization", `Bearer ${token}`)
+        .expect(200);
+
+      expect(Array.isArray(res.body)).toBe(true);
+      expect(res.body.length).toBe(2);
+      expect(mockQuery.limit).toHaveBeenCalledWith(10);
     });
   });
 

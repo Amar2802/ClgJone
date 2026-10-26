@@ -51,16 +51,27 @@ const messageSchema = new mongoose.Schema(
       default: false,
       index: true,
     },
+    clientTempId: {
+      type: String,
+      trim: true,
+      index: true,
+      sparse: true,
+    },
   },
   {
     timestamps: true,
   }
 );
 
-// Compound index for fast chat logs querying
+// Compound indexes for fast chat logs querying and pagination
+messageSchema.index({ chatType: 1, roomId: 1, createdAt: -1 });
 messageSchema.index({ chatType: 1, roomId: 1, createdAt: 1 });
+messageSchema.index({ chatType: 1, sender: 1, receiver: 1, createdAt: -1 });
+messageSchema.index({ chatType: 1, receiver: 1, sender: 1, createdAt: -1 });
 messageSchema.index({ sender: 1, receiver: 1, createdAt: 1 });
 messageSchema.index({ receiver: 1, sender: 1, createdAt: 1 });
+messageSchema.index({ chatType: 1, sender: 1, receiver: 1, isRead: 1 });
+messageSchema.index({ sender: 1, clientTempId: 1 }, { sparse: true });
 
 const Message = mongoose.model("Message", messageSchema);
 

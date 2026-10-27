@@ -5,7 +5,7 @@ A modern, full-stack campus lifestyle platform connecting college students with 
 [![React](https://img.shields.io/badge/React-18.3.1-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![Node.js](https://img.shields.io/badge/Node.js-20+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Express](https://img.shields.io/badge/Express-4.19.2-000000?logo=express&logoColor=white)](https://expressjs.com/)
-[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_8-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![Firestore](https://img.shields.io/badge/Firestore-migration_in_progress-FFCA28?logo=firebase&logoColor=black)](https://firebase.google.com/docs/firestore)
 [![Socket.io](https://img.shields.io/badge/Socket.io-4.7.5-010101?logo=socket.io&logoColor=white)](https://socket.io/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4.17-06B6D4?logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Tests](https://img.shields.io/badge/Tests-Passing_100%25-success)](https://jestjs.io/)
@@ -40,7 +40,7 @@ A modern, full-stack campus lifestyle platform connecting college students with 
 Deployed using a high-availability decoupled architecture:
 - **Frontend:** [Vercel](https://vercel.com/) (Single Page Application with TanStack Query caching & optimistic UI)
 - **Backend:** [Render](https://render.com/) (Express API + Socket.io WebSocket server)
-- **Database:** [MongoDB Atlas](https://www.mongodb.com/atlas) (Replica Set with compound query indexing)
+- **Current production database:** [MongoDB Atlas](https://www.mongodb.com/atlas). A staged Cloud Firestore migration is being prepared on the `migration/firestore` branch; this branch is not production-ready until all Mongoose controller operations are converted and verified.
 
 ---
 
@@ -80,7 +80,7 @@ Deployed using a high-availability decoupled architecture:
 | Layer | Technologies |
 |---|---|
 | **Frontend** | React 18, React Router v6, TanStack React Query v5, Tailwind CSS, Radix UI Primitives, Lucide React, Framer Motion |
-| **Backend** | Node.js (ES Modules), Express.js, Socket.io, Mongoose (MongoDB ODM), Joi validation, Winston Logger |
+| **Backend** | Node.js (ES Modules), Express.js, Socket.io, Firebase Admin SDK (migration foundation), Mongoose (current controllers), Joi validation, Winston Logger |
 | **Authentication** | JWT (JSON Web Tokens), BCrypt.js password hashing, Google OAuth 2.0 |
 | **Security** | Helmet HTTP security headers, CORS origin whitelisting, Express Rate Limiter |
 | **Testing** | Jest, Supertest, React Testing Library, CRACO |
@@ -292,3 +292,8 @@ npm test --prefix server
 ## 📄 License
 
 This project is licensed under the [MIT License](LICENSE).
+
+
+## Cloud Firestore migration status
+
+The `migration/firestore` branch adds Firebase Admin initialization, reusable Firestore document helpers, a MongoDB-to-Firestore migration utility, and migration/runbook documentation. It does **not** yet replace all Mongoose models or controller operations. Continue using the current MongoDB-backed deployment until the migration branch has converted every controller, passed the full test suite, and completed a verified data cutover. See [FIRESTORE_MIGRATION.md](./FIRESTORE_MIGRATION.md) for the staged procedure and known limitations.

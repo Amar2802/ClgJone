@@ -3,6 +3,7 @@ import Connection from "../models/Connection.js";
 import User from "../models/User.js";
 import Notification from "../models/Notification.js";
 import logger from "../utils/logger.js";
+import { syncConnectionToFirestore } from "../services/firestoreService.js";
 
 // Helper to notify user via Socket.io
 const emitToUser = (req, userId, event, payload) => {
@@ -141,6 +142,7 @@ export const sendConnectionRequest = async (req, res, next) => {
 
       emitToUser(req, recipientId, "notification", notif);
       emitToUser(req, recipientId, "connection_request", populated);
+      syncConnectionToFirestore(existing, req.user, recipientUser).catch(() => {});
 
       return res.status(200).json(populated);
     }
@@ -170,6 +172,7 @@ export const sendConnectionRequest = async (req, res, next) => {
 
     emitToUser(req, recipientId, "notification", notif);
     emitToUser(req, recipientId, "connection_request", populated);
+    syncConnectionToFirestore(newConnection, req.user, recipientUser).catch(() => {});
 
     logger.info(`Connection request sent from ${requesterId} to ${recipientId}`);
     res.status(201).json(populated);
@@ -245,6 +248,8 @@ export const updateConnectionStatus = async (req, res, next) => {
       emitToUser(req, connection.requester, "notification", notif);
       emitToUser(req, connection.requester, "connection_accepted", populated);
     }
+
+    syncConnectionToFirestore(connection, populated.requester, populated.recipient).catch(() => {});
 
     logger.info(`Connection ${id} status updated to ${status} by ${userId}`);
     res.json(populated);

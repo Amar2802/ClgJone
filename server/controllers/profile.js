@@ -1,6 +1,7 @@
 import User from "../models/User.js";
 import Notification from "../models/Notification.js";
 import logger from "../utils/logger.js";
+import { syncUserToFirestore } from "../services/firestoreService.js";
 
 // Helper to calculate profile completion percentage
 export const calculateCompletion = (user) => {
@@ -248,6 +249,7 @@ export const updateProfile = async (req, res, next) => {
 
     checkProfileCompletion(user);
     await user.save();
+    syncUserToFirestore(user).catch(() => {});
 
     const completionPercentage = calculateCompletion(user);
     res.json({
@@ -315,6 +317,7 @@ export const updatePreferences = async (req, res, next) => {
 
     checkProfileCompletion(user);
     await user.save();
+    syncUserToFirestore(user).catch(() => {});
 
     const completionPercentage = calculateCompletion(user);
     res.json({
@@ -519,6 +522,7 @@ export const uploadImage = async (req, res, next) => {
 
     checkProfileCompletion(user);
     await user.save();
+    syncUserToFirestore(user).catch(() => {});
 
     const completionPercentage = calculateCompletion(user);
     res.json({

@@ -3,6 +3,8 @@ import User from "../models/User.js";
 import { OAuth2Client } from "google-auth-library";
 import logger from "../utils/logger.js";
 import sendEmail from "../utils/mailer.js";
+import { firebaseAuth } from "../config/firebaseAdmin.js";
+import { syncUserToFirestore } from "../services/firestoreService.js";
 
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, {
@@ -10,32 +12,46 @@ const generateToken = (id) => {
   });
 };
 
-const formatAuthResponse = (user) => ({
-  success: true,
-  _id: user._id,
-  id: user._id,
-  name: user.name,
-  email: user.email,
-  phone: user.phone || "",
-  gender: user.gender || user.profile?.gender || "",
-  bio: user.bio || user.profile?.bio || "",
-  profileImage: user.profileImage || user.profile?.profileImage || "",
-  coverImage: user.coverImage || "",
-  city: user.city || "",
-  state: user.state || "",
-  userType: user.userType || "Student",
-  interests: user.interests || user.preferences?.interests || [],
-  hobbies: user.hobbies || [],
-  languages: user.languages || [],
-  verificationStatus: user.verificationStatus || "unverified",
-  profile: user.profile || {},
-  preferences: user.preferences || {},
-  socialLinks: user.socialLinks || {},
-  privacySettings: user.privacySettings || {},
-  accommodationIntent: user.accommodationIntent || [],
-  profileCompleted: Boolean(user.profileCompleted),
-  token: generateToken(user._id),
-});
+const formatAuthResponse = (user) => {
+  const uid = user.firebaseUid || user.googleId || user._id?.toString();
+
+  // Background sync to Firestore without delaying response
+  try {
+    syncUserToFirestore(user, uid).catch((err) => {
+      logger.warn(`Firestore background sync warning: ${err.message}`);
+    });
+  } catch (err) {
+    // Non-blocking sync
+  }
+
+  return {
+    success: true,
+    _id: user._id,
+    id: user._id,
+    uid,
+    name: user.name,
+    email: user.email,
+    phone: user.phone || "",
+    gender: user.gender || user.profile?.gender || "",
+    bio: user.bio || user.profile?.bio || "",
+    profileImage: user.profileImage || user.profile?.profileImage || "",
+    coverImage: user.coverImage || "",
+    city: user.city || "",
+    state: user.state || "",
+    userType: user.userType || "Student",
+    interests: user.interests || user.preferences?.interests || [],
+    hobbies: user.hobbies || [],
+    languages: user.languages || [],
+    verificationStatus: user.verificationStatus || "unverified",
+    profile: user.profile || {},
+    preferences: user.preferences || {},
+    socialLinks: user.socialLinks || {},
+    privacySettings: user.privacySettings || {},
+    accommodationIntent: user.accommodationIntent || [],
+    profileCompleted: Boolean(user.profileCompleted),
+    token: generateToken(user._id),
+  };
+};
 
 // @desc    Register a new user
 // @route   POST /api/auth/signup
@@ -126,7 +142,23 @@ export const googleLogin = async (req, res, next) => {
   try {
     let email, name, googleId, profileImage;
 
-    const googleClientId = process.env.GOOGLE_CLIENT_ID;
+    // First attempt verification via Firebase ID token
+    if (firebaseAuth && typeof firebaseAuth.verifyIdToken === "function") {
+      try {
+        const decoded = await firebaseAuth.verifyIdToken(token);
+        if (decoded && decoded.email) {
+          email = decoded.email.toLowerCase();
+          name = decoded.name || decoded.email.split("@")[0];
+          googleId = decoded.uid;
+          profileImage = decoded.picture || "";
+        }
+      } catch (fbErr) {
+        // Non-firebase token, fallback to OAuth2Client
+      }
+    }
+
+    if (!email) {
+      const googleClientId = process.env.GOOGLE_CLIENT_ID;
 
     if (googleClientId && !googleClientId.startsWith("mock_")) {
       const client = new OAuth2Client(googleClientId);
@@ -165,6 +197,7 @@ export const googleLogin = async (req, res, next) => {
         throw new Error("Invalid Google token provided");
       }
     }
+  }
 
     let user = await User.findOne({ $or: [{ googleId }, { email }] });
 

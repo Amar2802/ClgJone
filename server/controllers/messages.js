@@ -4,6 +4,10 @@ import User from "../models/User.js";
 import Community from "../models/Community.js";
 import Notification from "../models/Notification.js";
 import logger from "../utils/logger.js";
+import {
+  syncPersonalMessageToFirestore,
+  syncCommunityMessageToFirestore,
+} from "../services/firestoreService.js";
 
 const normalizeRoomId = (value) =>
   String(value || "")
@@ -271,6 +275,8 @@ export const sendMessage = async (req, res, next) => {
       );
     }
 
+    syncPersonalMessageToFirestore(populated, req.user, populated?.receiver || { _id: receiverId }).catch(() => {});
+
     res.status(201).json(populated);
   } catch (error) {
     next(error);
@@ -355,6 +361,8 @@ export const sendCommunityMessage = async (req, res, next) => {
         `Community message emitted in room ${targetRoomId} by ${senderId} [${Date.now() - startTime}ms]`
       );
     }
+
+    syncCommunityMessageToFirestore(populated, req.user, targetRoomId).catch(() => {});
 
     res.status(201).json(populated);
   } catch (error) {

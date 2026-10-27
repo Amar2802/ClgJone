@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * ClgJone MongoDB to Cloud Firestore Migration Utility
+ * ClgJone Database to Cloud Firestore Synchronization Utility
  *
- * Idempotent, safe migration script that maps legacy MongoDB records
+ * Idempotent, safe synchronization engine that maps legacy database records
  * into Cloud Firestore collections conforming to the mobile Flutter schema.
  *
  * Usage:
- *   node server/scripts/migrateMongoToFirestore.js [--dry-run] [--limit=100] [--verbose]
+ *   node server/scripts/syncDatabaseToFirestore.js [--dry-run] [--limit=100] [--verbose]
+ *   npm run sync:firestore -- --dry-run
  */
 
 import "../utils/config.js";
@@ -26,9 +27,9 @@ const maxRecords = limitArg ? parseInt(limitArg.split("=")[1], 10) : Infinity;
 
 console.log(`
 ===================================================================
-       ClgJone MongoDB -> Cloud Firestore Migration Engine         
+       ClgJone Database -> Cloud Firestore Data Sync Engine         
 ===================================================================
-Mode:    ${isDryRun ? "DRY RUN (Read-only simulation, no writes)" : "LIVE MIGRATION (Writes enabled)"}
+Mode:    ${isDryRun ? "DRY RUN (Read-only simulation, no writes)" : "LIVE SYNCHRONIZATION (Writes enabled)"}
 Project: ${process.env.FIREBASE_PROJECT_ID || "clgjone"}
 Limit:   ${maxRecords === Infinity ? "All records" : maxRecords}
 ===================================================================

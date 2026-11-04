@@ -5,7 +5,8 @@ A modern, full-stack campus lifestyle platform connecting college students with 
 [![React](https://img.shields.io/badge/React-18.3.1-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![Node.js](https://img.shields.io/badge/Node.js-20+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Express](https://img.shields.io/badge/Express-4.19.2-000000?logo=express&logoColor=white)](https://expressjs.com/)
-[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_8-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![Cloud Firestore](https://img.shields.io/badge/Cloud_Firestore-Firebase-FFA611?logo=firebase&logoColor=white)](https://firebase.google.com/docs/firestore)
+[![Firebase Auth](https://img.shields.io/badge/Firebase_Auth-Shared_Identity-FFCA28?logo=firebase&logoColor=black)](https://firebase.google.com/docs/auth)
 [![Socket.io](https://img.shields.io/badge/Socket.io-4.7.5-010101?logo=socket.io&logoColor=white)](https://socket.io/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4.17-06B6D4?logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Tests](https://img.shields.io/badge/Tests-Passing_100%25-success)](https://jestjs.io/)
@@ -40,7 +41,7 @@ A modern, full-stack campus lifestyle platform connecting college students with 
 Deployed using a high-availability decoupled architecture:
 - **Frontend:** [Vercel](https://vercel.com/) (Single Page Application with TanStack Query caching & optimistic UI)
 - **Backend:** [Render](https://render.com/) (Express API + Socket.io WebSocket server)
-- **Database:** [MongoDB Atlas](https://www.mongodb.com/atlas) (Replica Set with compound query indexing)
+- **Database:** [Cloud Firestore](https://firebase.google.com/docs/firestore) (Single authoritative database shared with Flutter Mobile App)
 
 ---
 
@@ -80,8 +81,9 @@ Deployed using a high-availability decoupled architecture:
 | Layer | Technologies |
 |---|---|
 | **Frontend** | React 18, React Router v6, TanStack React Query v5, Tailwind CSS, Radix UI Primitives, Lucide React, Framer Motion |
-| **Backend** | Node.js (ES Modules), Express.js, Socket.io, Mongoose (MongoDB ODM), Joi validation, Winston Logger |
-| **Authentication** | JWT (JSON Web Tokens), BCrypt.js password hashing, Google OAuth 2.0 |
+| **Backend** | Node.js (ES Modules), Express.js, Socket.io, Firebase Admin SDK, Joi validation, Winston Logger |
+| **Database** | **Cloud Firestore** (Unified single database shared with Flutter Mobile App) |
+| **Authentication** | JWT (JSON Web Tokens), Firebase Authentication, Google OAuth 2.0 |
 | **Security** | Helmet HTTP security headers, CORS origin whitelisting, Express Rate Limiter |
 | **Testing** | Jest, Supertest, React Testing Library, CRACO |
 
@@ -104,7 +106,7 @@ Deployed using a high-availability decoupled architecture:
                                       │
                                       ▼
                   ┌────────────────────────────────────────┐
-                  │            MongoDB Atlas               │
+                  │            Cloud Firestore             │
                   │   Users • Connections • Messages •     │
                   │       Communities • Events             │
                   └────────────────────────────────────────┘
@@ -137,7 +139,7 @@ ClgJone/
 ├── server/                          # Express Backend API
 │   ├── controllers/                 # Route controllers (auth, connections, stats, messages...)
 │   ├── middleware/                  # Auth verification, rate limiting, error handlers
-│   ├── models/                      # Mongoose schemas (User, Connection, Message, Community...)
+│   ├── repositories/                # Firestore repositories (User, Connection, Message, Community...)
 │   ├── routes/                      # Express route endpoints
 │   ├── tests/                       # Backend Jest & Supertest integration tests
 │   ├── utils/                       # DB connector, Winston logger, environment config
@@ -157,7 +159,7 @@ ClgJone/
 Ensure the following are installed on your machine:
 - **Node.js** `>= 18.0.0`
 - **npm** `>= 9.0.0`
-- **MongoDB** (Local instance or MongoDB Atlas connection URI)
+- **Firebase Project** (`clgjone` with Cloud Firestore & Firebase Auth enabled)
 
 ### Installation
 
@@ -182,7 +184,7 @@ Create a `.env` file in the `server/` directory:
 ```env
 PORT=5000
 NODE_ENV=development
-MONGO_URI=mongodb+srv://<username>:<password>@cluster.mongodb.net/collegezone?retryWrites=true&w=majority
+FIREBASE_PROJECT_ID=clgjone
 JWT_SECRET=your_super_secret_jwt_key_here_min_32_chars
 JWT_EXPIRE=30d
 CLIENT_URL=http://localhost:3000
@@ -275,14 +277,14 @@ npm test --prefix server
 2. Set Root Directory to `server`.
 3. Set Build Command to `npm install`.
 4. Set Start Command to `npm start`.
-5. Populate environment variables (`MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`).
+5. Populate environment variables (`FIREBASE_PROJECT_ID`, `CLIENT_URL`).
 
 ---
 
 ## 🔒 Security & Performance Features
 
 - **JWT Session Persistence:** Valid credentials persist securely across page refreshes and tab closures without logging out on temporary network interruptions.
-- **In-Memory Cache:** 30-second TTL cache on high-traffic `/api/stats` endpoint to protect MongoDB from query spikes.
+- **In-Memory Cache:** 30-second TTL cache on high-traffic `/api/stats` endpoint to protect Firestore from redundant aggregation scans.
 - **Bi-Directional Query Indexing:** Compound indexes on `Connection` (`{ requester: 1, recipient: 1 }` and `{ recipient: 1, requester: 1 }`) eliminate full collection scans.
 - **Rate Limiting:** Dedicated express rate limiters for auth endpoints (`authLimiter`) and general API calls (`apiLimiter`).
 - **Security Headers:** Enforced via `helmet` protection with strict CORS origin verification.

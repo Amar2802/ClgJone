@@ -1,15 +1,13 @@
-import mongoose from "mongoose";
-import Connection from "../models/Connection.js";
-import User from "../models/User.js";
-import Notification from "../models/Notification.js";
+import connectionRepository from "../repositories/connectionRepository.js";
+import userRepository from "../repositories/userRepository.js";
+import notificationRepository from "../repositories/notificationRepository.js";
 import logger from "../utils/logger.js";
 
 // Helper to notify user via Socket.io
 const emitToUser = (req, userId, event, payload) => {
   const io = req.app.get("io");
   if (io && userId) {
-    const data = typeof payload?.toJSON === "function" ? payload.toJSON() : payload;
-    io.to(userId.toString()).emit(event, data);
+    io.to(userId.toString()).emit(event, payload);
   }
 };
 
@@ -18,47 +16,17 @@ const emitToUser = (req, userId, event, payload) => {
 // @access  Private
 export const getConnections = async (req, res, next) => {
   try {
-    const userId = req.user._id;
+    const userId = req.user.uid || req.user._id;
     const { status } = req.query;
 
-    const query = {
-      $or: [{ requester: userId }, { recipient: userId }],
-    };
-
-    if (status) {
-      query.status = status;
-    }
-
-    const queryExec = Connection.find(query)
-      .populate("requester", "name email profileImage profile preferences")
-      .populate("recipient", "name email profileImage profile preferences")
-      .sort({ updatedAt: -1 });
-
-    const connections = typeof queryExec?.lean === "function" ? await queryExec.lean() : await queryExec;
-
-    const accepted = [];
-    const pendingIncoming = [];
-    const pendingOutgoing = [];
-
-    connections.forEach((conn) => {
-      const isRequester = conn.requester?._id?.toString() === userId.toString();
-      if (conn.status === "accepted") {
-        accepted.push(conn);
-      } else if (conn.status === "pending") {
-        if (isRequester) {
-          pendingOutgoing.push(conn);
-        } else {
-          pendingIncoming.push(conn);
-        }
-      }
-    });
+    const result = await connectionRepository.findUserConnections(userId, status);
 
     res.json({
-      connections,
-      count: connections.length,
-      accepted,
-      pendingIncoming,
-      pendingOutgoing,
+      connections: result.all,
+      count: result.all.length,
+      accepted: result.accepted,
+      pendingIncoming: result.pendingIncoming,
+      pendingOutgoing: result.pendingOutgoing,
     });
   } catch (error) {
     next(error);
@@ -70,7 +38,7 @@ export const getConnections = async (req, res, next) => {
 // @access  Private
 export const sendConnectionRequest = async (req, res, next) => {
   try {
-    const requesterId = req.user._id;
+    const requesterId = (req.user.uid || req.user._id).toString();
     const { recipientId, message } = req.body;
 
     if (!recipientId) {
@@ -78,30 +46,18 @@ export const sendConnectionRequest = async (req, res, next) => {
       throw new Error("Recipient ID is required");
     }
 
-    if (!mongoose.Types.ObjectId.isValid(recipientId)) {
-      res.status(400);
-      throw new Error("Invalid recipient ID format");
-    }
-
-    if (requesterId.toString() === recipientId.toString()) {
+    if (requesterId === recipientId.toString()) {
       res.status(400);
       throw new Error("You cannot send a connection request to yourself");
     }
 
-    const recipientUser = await User.findById(recipientId);
+    const recipientUser = await userRepository.findById(recipientId);
     if (!recipientUser) {
       res.status(404);
       throw new Error("Target user not found");
     }
 
-    // Check for existing connection between the two users
-    let existing = await Connection.findOne({
-      $or: [
-        { requester: requesterId, recipient: recipientId },
-        { requester: recipientId, recipient: requesterId },
-      ],
-    });
-
+    const existing = await connectionRepository.findBetweenUsers(requesterId, recipientId);
     if (existing) {
       if (existing.status === "accepted") {
         res.status(400);
@@ -116,27 +72,20 @@ export const sendConnectionRequest = async (req, res, next) => {
         throw new Error("Unable to connect with this user");
       }
 
-      // If rejected earlier, allow re-requesting
-      existing.requester = requesterId;
-      existing.recipient = recipientId;
-      existing.status = "pending";
-      existing.message = message || "";
-      await existing.save();
+      // Re-open rejected request
+      const updated = await connectionRepository.updateStatus(existing.id, "pending");
+      const populated = {
+        ...updated,
+        requester: req.user,
+        recipient: recipientUser,
+      };
 
-      const populated = await Connection.findById(existing._id)
-        .populate("requester", "name email profileImage profile preferences")
-        .populate("recipient", "name email profileImage profile preferences");
-
-      const notif = await Notification.create({
-        user: recipientId,
+      const notif = await notificationRepository.create({
+        userId: recipientId,
         type: "connection_request",
         title: "New Connection Request",
-        body: `${req.user.name} sent you a connection request`,
-        link: `/dashboard?tab=roommates`,
-        metadata: {
-          connectionId: existing._id.toString(),
-          requesterId: requesterId.toString(),
-        },
+        message: `${req.user.name} sent you a connection request`,
+        relatedId: existing.id,
       });
 
       emitToUser(req, recipientId, "notification", notif);
@@ -145,27 +94,19 @@ export const sendConnectionRequest = async (req, res, next) => {
       return res.status(200).json(populated);
     }
 
-    const newConnection = await Connection.create({
-      requester: requesterId,
-      recipient: recipientId,
-      status: "pending",
-      message: message || "",
-    });
+    const newConnection = await connectionRepository.createRequest(requesterId, recipientId, message);
+    const populated = {
+      ...newConnection,
+      requester: req.user,
+      recipient: recipientUser,
+    };
 
-    const populated = await Connection.findById(newConnection._id)
-      .populate("requester", "name email profileImage profile preferences")
-      .populate("recipient", "name email profileImage profile preferences");
-
-    const notif = await Notification.create({
-      user: recipientId,
+    const notif = await notificationRepository.create({
+      userId: recipientId,
       type: "connection_request",
       title: "New Connection Request",
-      body: `${req.user.name} sent you a connection request`,
-      link: `/dashboard?tab=roommates`,
-      metadata: {
-        connectionId: newConnection._id.toString(),
-        requesterId: requesterId.toString(),
-      },
+      message: `${req.user.name} sent you a connection request`,
+      relatedId: newConnection.id,
     });
 
     emitToUser(req, recipientId, "notification", notif);
@@ -185,11 +126,11 @@ export const updateConnectionStatus = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { status } = req.body;
-    const userId = req.user._id.toString();
+    const currentUid = (req.user.uid || req.user._id).toString();
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!id) {
       res.status(400);
-      throw new Error("Invalid connection ID format");
+      throw new Error("Connection ID is required");
     }
 
     if (!["accepted", "rejected", "blocked"].includes(status)) {
@@ -197,21 +138,20 @@ export const updateConnectionStatus = async (req, res, next) => {
       throw new Error("Invalid status. Allowed values: accepted, rejected, blocked");
     }
 
-    const connection = await Connection.findById(id);
+    const connection = await connectionRepository.findById(id);
     if (!connection) {
       res.status(404);
       throw new Error("Connection request not found");
     }
 
-    const isRecipient = connection.recipient.toString() === userId;
-    const isRequester = connection.requester.toString() === userId;
+    const isRecipient = connection.toUserId === currentUid || connection.recipient === currentUid;
+    const isRequester = connection.fromUserId === currentUid || connection.requester === currentUid;
 
     if (!isRecipient && !isRequester) {
       res.status(403);
       throw new Error("You are not authorized to update this connection");
     }
 
-    // Only the recipient can accept or reject a pending request
     if ((status === "accepted" || status === "rejected") && !isRecipient) {
       res.status(403);
       throw new Error("Only the recipient can accept or reject a connection request");
@@ -222,31 +162,33 @@ export const updateConnectionStatus = async (req, res, next) => {
       throw new Error("Blocked connections cannot be updated");
     }
 
-    connection.status = status;
-    await connection.save();
+    const updated = await connectionRepository.updateStatus(id, status);
 
-    const populated = await Connection.findById(connection._id)
-      .populate("requester", "name email profileImage profile preferences")
-      .populate("recipient", "name email profileImage profile preferences");
+    const [requesterUser, recipientUser] = await Promise.all([
+      userRepository.findById(connection.fromUserId),
+      userRepository.findById(connection.toUserId),
+    ]);
+
+    const populated = {
+      ...updated,
+      requester: requesterUser || { _id: connection.fromUserId, name: "Student" },
+      recipient: recipientUser || { _id: connection.toUserId, name: "Student" },
+    };
 
     if (status === "accepted") {
-      const notif = await Notification.create({
-        user: connection.requester,
+      const notif = await notificationRepository.create({
+        userId: connection.fromUserId,
         type: "connection_accepted",
         title: "Connection Accepted",
-        body: `${req.user.name} accepted your connection request!`,
-        link: `/chat?to=${userId}`,
-        metadata: {
-          connectionId: connection._id.toString(),
-          peerId: userId,
-        },
+        message: `${req.user.name} accepted your connection request!`,
+        relatedId: connection.id,
       });
 
-      emitToUser(req, connection.requester, "notification", notif);
-      emitToUser(req, connection.requester, "connection_accepted", populated);
+      emitToUser(req, connection.fromUserId, "notification", notif);
+      emitToUser(req, connection.fromUserId, "connection_accepted", populated);
     }
 
-    logger.info(`Connection ${id} status updated to ${status} by ${userId}`);
+    logger.info(`Connection ${id} status updated to ${status} by ${currentUid}`);
     res.json(populated);
   } catch (error) {
     next(error);
@@ -259,29 +201,24 @@ export const updateConnectionStatus = async (req, res, next) => {
 export const removeConnection = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const userId = req.user._id.toString();
+    const currentUid = (req.user.uid || req.user._id).toString();
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      res.status(400);
-      throw new Error("Invalid connection ID format");
-    }
-
-    const connection = await Connection.findById(id);
+    const connection = await connectionRepository.findById(id);
     if (!connection) {
       res.status(404);
       throw new Error("Connection not found");
     }
 
-    const isRecipient = connection.recipient.toString() === userId;
-    const isRequester = connection.requester.toString() === userId;
+    const isRecipient = connection.toUserId === currentUid;
+    const isRequester = connection.fromUserId === currentUid;
 
     if (!isRecipient && !isRequester) {
       res.status(403);
       throw new Error("Not authorized to remove this connection");
     }
 
-    await Connection.findByIdAndDelete(id);
-    logger.info(`Connection ${id} deleted by ${userId}`);
+    await connectionRepository.delete(id);
+    logger.info(`Connection ${id} deleted by ${currentUid}`);
     res.json({ message: "Connection removed successfully" });
   } catch (error) {
     next(error);
@@ -293,25 +230,19 @@ export const removeConnection = async (req, res, next) => {
 // @access  Private
 export const getConnectionStatus = async (req, res, next) => {
   try {
-    const userId = req.user._id.toString();
+    const currentUid = (req.user.uid || req.user._id).toString();
     const { targetUserId } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
+    if (!targetUserId) {
       res.status(400);
-      throw new Error("Invalid target user ID format");
+      throw new Error("Target user ID is required");
     }
 
-    if (userId === targetUserId) {
+    if (currentUid === targetUserId.toString()) {
       return res.json({ status: "self", connectionId: null });
     }
 
-    const query = Connection.findOne({
-      $or: [
-        { requester: userId, recipient: targetUserId },
-        { requester: targetUserId, recipient: userId },
-      ],
-    });
-    const connection = typeof query?.lean === "function" ? await query.lean() : await query;
+    const connection = await connectionRepository.findBetweenUsers(currentUid, targetUserId);
 
     if (!connection) {
       return res.json({ status: "none", connectionId: null });
@@ -319,12 +250,12 @@ export const getConnectionStatus = async (req, res, next) => {
 
     let status = connection.status;
     if (connection.status === "pending") {
-      status = connection.requester.toString() === userId ? "pending_sent" : "pending_received";
+      status = connection.fromUserId === currentUid ? "pending_sent" : "pending_received";
     }
 
     res.json({
       status,
-      connectionId: connection._id,
+      connectionId: connection.id,
       connection,
     });
   } catch (error) {

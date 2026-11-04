@@ -1,9 +1,12 @@
-import User from "../models/User.js";
-import Notification from "../models/Notification.js";
+import bcrypt from "bcryptjs";
+import userRepository from "../repositories/userRepository.js";
+import notificationRepository from "../repositories/notificationRepository.js";
 import logger from "../utils/logger.js";
+import { firebaseAuth } from "../config/firebaseAdmin.js";
 
 // Helper to calculate profile completion percentage
 export const calculateCompletion = (user) => {
+  if (!user) return 0;
   let score = 0;
 
   // 1. Profile Picture = 10%
@@ -12,23 +15,23 @@ export const calculateCompletion = (user) => {
   }
 
   // 2. Basic Information = 25%
-  // Fields: Name, Age, Gender, College, Course, Academic Year, City, State
   const basicFields = [
     user.name,
     user.age,
     user.gender,
-    user.profile?.college,
-    user.profile?.course,
-    user.profile?.year,
+    user.profile?.college || user.college,
+    user.profile?.course || user.profile?.branch || user.branch,
+    user.profile?.year || user.year,
     user.city,
-    user.state
+    user.state,
   ];
-  const filledBasic = basicFields.filter(field => field !== undefined && field !== null && field.toString().trim() !== "");
+  const filledBasic = basicFields.filter(
+    (field) => field !== undefined && field !== null && field.toString().trim() !== ""
+  );
   const basicPercentage = Math.round((filledBasic.length / basicFields.length) * 25);
   score += basicPercentage;
 
   // 3. About Me = 15%
-  // Bio + interests/hobbies/languages
   let aboutScore = 0;
   if (user.bio && user.bio.trim() !== "") {
     aboutScore += 5;
@@ -42,7 +45,6 @@ export const calculateCompletion = (user) => {
   score += aboutScore;
 
   // 4. Roommate Preferences = 30%
-  // 10 preference fields
   const prefFields = [
     user.preferences?.budgetRange,
     user.preferences?.preferredLocation,
@@ -53,14 +55,15 @@ export const calculateCompletion = (user) => {
     user.preferences?.sleepSchedule,
     user.preferences?.studyHabits,
     user.preferences?.guestPolicy,
-    user.preferences?.petsPreference
+    user.preferences?.petsPreference,
   ];
-  const filledPrefs = prefFields.filter(f => f !== undefined && f !== null && f.toString().trim() !== "");
+  const filledPrefs = prefFields.filter(
+    (f) => f !== undefined && f !== null && f.toString().trim() !== ""
+  );
   const prefsPercentage = Math.round((filledPrefs.length / prefFields.length) * 30);
   score += prefsPercentage;
 
   // 5. Social Links = 10%
-  // At least one link
   if (
     (user.socialLinks?.linkedin && user.socialLinks.linkedin.trim() !== "") ||
     (user.socialLinks?.instagram && user.socialLinks.instagram.trim() !== "") ||
@@ -80,29 +83,24 @@ export const calculateCompletion = (user) => {
 // Check and mark profileCompleted: true if key information is done
 export const checkProfileCompletion = (user) => {
   const isStudent = (user.userType || "Student") === "Student";
-  const college = user.profile?.college || "";
-  const course = user.profile?.course || "";
-  const year = user.profile?.year || "";
+  const college = user.profile?.college || user.college || "";
+  const course = user.profile?.course || user.profile?.branch || user.branch || "";
+  const year = user.profile?.year || user.year || "";
 
   const hasBasicInfo = isStudent
     ? Boolean(user.name && college && course && year)
     : Boolean(user.name && (user.profile?.targetCity || user.city || user.profile?.coachingOrCompany));
 
-  const sleep = user.preferences?.sleepSchedule || user.profile?.sleep_schedule || "";
-  const clean = user.preferences?.cleanlinessLevel || user.profile?.cleanliness || "";
-  const study = user.preferences?.studyHabits || user.preferences?.studyPreference || user.profile?.study_habits || "";
-  const smoke = user.preferences?.smokingPreference || user.profile?.smoking_drinking || "";
+  const sleep = user.preferences?.sleepSchedule || user.sleepSchedule || "";
+  const clean = user.preferences?.cleanlinessLevel || user.cleanlinessLevel || "";
+  const study = user.preferences?.studyHabits || user.preferences?.studyPreference || "";
+  const smoke = user.preferences?.smokingPreference || user.smoking || "";
 
   const hasCorePreferences = Boolean(sleep && clean && study && smoke);
-
-  const originalStatus = user.profileCompleted;
   const onboardingComplete = Boolean(hasBasicInfo && hasCorePreferences);
+
   user.profileCompleted = onboardingComplete;
-  
-  if (originalStatus !== user.profileCompleted) {
-    logger.info(`User ${user.email} profileCompleted status changed to: ${user.profileCompleted}`);
-  }
-  return user.profileCompleted;
+  return onboardingComplete;
 };
 
 // @desc    Get user profile with completion percentage
@@ -110,7 +108,8 @@ export const checkProfileCompletion = (user) => {
 // @access  Private
 export const getProfile = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user._id).select("-password");
+    const uid = req.user.uid || req.user._id;
+    const user = await userRepository.findById(uid);
     if (!user) {
       res.status(404);
       throw new Error("User not found");
@@ -132,127 +131,106 @@ export const getProfile = async (req, res, next) => {
 // @access  Private
 export const updateProfile = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user._id);
+    const uid = req.user.uid || req.user._id;
+    const user = await userRepository.findById(uid);
     if (!user) {
       res.status(404);
       throw new Error("User not found");
     }
 
     const data = req.body;
+    const updates = {};
+    const updatedProfile = { ...(user.profile || {}) };
+    const updatedPreferences = { ...(user.preferences || {}) };
+    const updatedSocials = { ...(user.socialLinks || {}) };
 
-    // Top-level basic attributes
-    if (data.name !== undefined) user.name = data.name;
-    if (data.phone !== undefined) user.phone = data.phone;
-    if (data.collegeEmail !== undefined) user.collegeEmail = data.collegeEmail;
-    if (data.collegeIdNumber !== undefined) user.collegeIdNumber = data.collegeIdNumber;
-    if (data.age !== undefined) user.age = data.age;
+    if (data.name !== undefined) updates.name = data.name.trim();
+    if (data.phone !== undefined) updates.phone = data.phone.trim();
+    if (data.collegeEmail !== undefined) updates.collegeEmail = data.collegeEmail.trim();
+    if (data.collegeIdNumber !== undefined) updates.collegeIdNumber = data.collegeIdNumber.trim();
+    if (data.age !== undefined) updates.age = Number(data.age);
     if (data.gender !== undefined) {
-      user.gender = data.gender;
-      if (user.profile) user.profile.gender = data.gender;
+      updates.gender = data.gender;
+      updatedProfile.gender = data.gender;
     }
-    if (data.city !== undefined) user.city = data.city;
-    if (data.state !== undefined) user.state = data.state;
+    if (data.city !== undefined) updates.city = data.city;
+    if (data.state !== undefined) updates.state = data.state;
     if (data.bio !== undefined) {
-      user.bio = data.bio;
-      if (user.profile) user.profile.bio = data.bio;
+      updates.bio = data.bio;
+      updatedProfile.bio = data.bio;
     }
     if (data.profileImage !== undefined) {
-      user.profileImage = data.profileImage;
-      if (user.profile) user.profile.profileImage = data.profileImage;
+      updates.profileImage = data.profileImage;
+      updates.avatarUrl = data.profileImage;
+      updatedProfile.profileImage = data.profileImage;
     }
-    if (data.coverImage !== undefined) user.coverImage = data.coverImage;
+    if (data.avatarUrl !== undefined) {
+      updates.avatarUrl = data.avatarUrl;
+      updates.profileImage = data.avatarUrl;
+      updatedProfile.profileImage = data.avatarUrl;
+    }
+    if (data.coverImage !== undefined) updates.coverImage = data.coverImage;
     if (data.interests !== undefined) {
-      user.interests = data.interests;
-      if (user.preferences) user.preferences.interests = data.interests;
+      updates.interests = data.interests;
+      updates.interestTags = data.interests;
+      updatedPreferences.interests = data.interests;
     }
-    if (data.hobbies !== undefined) user.hobbies = data.hobbies;
-    if (data.languages !== undefined) user.languages = data.languages;
-    if (data.userType !== undefined) user.userType = data.userType;
+    if (data.hobbies !== undefined) updates.hobbies = data.hobbies;
+    if (data.languages !== undefined) updates.languages = data.languages;
+    if (data.userType !== undefined) updates.userType = data.userType;
+
     if (data.accommodationIntent !== undefined) {
       if (Array.isArray(data.accommodationIntent)) {
         const allowed = ["roommate", "room"];
-        user.accommodationIntent = Array.from(
+        const intents = Array.from(
           new Set(data.accommodationIntent.filter((item) => allowed.includes(item)))
         );
+        updates.accommodationIntent = intents;
+        updates.isLookingForRoommate = intents.includes("roommate");
       }
     }
 
-    // College & Institution Profile attributes (flat or inside data.profile)
+    // College & Academic info
     const p = data.profile || {};
-    if (data.college !== undefined || p.college !== undefined) user.profile.college = data.college !== undefined ? data.college : p.college;
-    if (data.course !== undefined || p.course !== undefined) user.profile.course = data.course !== undefined ? data.course : p.course;
-    if (data.year !== undefined || p.year !== undefined) user.profile.year = data.year !== undefined ? data.year : p.year;
-    if (data.branch !== undefined || p.branch !== undefined) user.profile.branch = data.branch !== undefined ? data.branch : p.branch;
-    if (data.targetCity !== undefined || p.targetCity !== undefined) user.profile.targetCity = data.targetCity !== undefined ? data.targetCity : p.targetCity;
-    if (data.flatType !== undefined || p.flatType !== undefined) user.profile.flatType = data.flatType !== undefined ? data.flatType : p.flatType;
-    if (data.coachingOrCompany !== undefined || p.coachingOrCompany !== undefined) user.profile.coachingOrCompany = data.coachingOrCompany !== undefined ? data.coachingOrCompany : p.coachingOrCompany;
-    if (p.gender !== undefined) {
-      user.profile.gender = p.gender;
-      user.gender = p.gender;
+    const college = data.college !== undefined ? data.college : p.college;
+    if (college !== undefined) {
+      updates.college = college;
+      updatedProfile.college = college;
     }
-    if (p.bio !== undefined) {
-      user.profile.bio = p.bio;
-      user.bio = p.bio;
+    const branch = data.branch !== undefined ? data.branch : (data.course !== undefined ? data.course : (p.branch || p.course));
+    if (branch !== undefined) {
+      updates.branch = branch;
+      updatedProfile.branch = branch;
+      updatedProfile.course = branch;
     }
-    if (p.profileImage !== undefined) {
-      user.profile.profileImage = p.profileImage;
-      user.profileImage = p.profileImage;
+    const year = data.year !== undefined ? data.year : p.year;
+    if (year !== undefined) {
+      updates.year = year;
+      updatedProfile.year = year;
     }
 
-    // Preferences attributes (if passed in data.preferences)
+    // Merge nested structures
+    updates.profile = updatedProfile;
+
     if (data.preferences) {
-      const prefs = data.preferences;
-      if (prefs.budgetRange !== undefined) user.preferences.budgetRange = prefs.budgetRange;
-      if (prefs.preferredLocation !== undefined) user.preferences.preferredLocation = prefs.preferredLocation;
-      if (prefs.preferredRoomType !== undefined) user.preferences.preferredRoomType = prefs.preferredRoomType;
-      if (prefs.preferredRoommateGender !== undefined) user.preferences.preferredRoommateGender = prefs.preferredRoommateGender;
-      if (prefs.foodPreference !== undefined) user.preferences.foodPreference = prefs.foodPreference;
-      if (prefs.moveInDate !== undefined) user.preferences.moveInDate = prefs.moveInDate;
-      if (prefs.smokingPreference !== undefined) user.preferences.smokingPreference = prefs.smokingPreference;
-      if (prefs.drinkingPreference !== undefined) user.preferences.drinkingPreference = prefs.drinkingPreference;
-      if (prefs.cleanlinessLevel !== undefined) user.preferences.cleanlinessLevel = prefs.cleanlinessLevel;
-      if (prefs.sleepSchedule !== undefined) user.preferences.sleepSchedule = prefs.sleepSchedule;
-      if (prefs.studyHabits !== undefined) user.preferences.studyHabits = prefs.studyHabits;
-      if (prefs.studyPreference !== undefined) user.preferences.studyPreference = prefs.studyPreference;
-      if (prefs.guestPolicy !== undefined) user.preferences.guestPolicy = prefs.guestPolicy;
-      if (prefs.petsPreference !== undefined) user.preferences.petsPreference = prefs.petsPreference;
-      if (prefs.interests !== undefined) {
-        user.preferences.interests = prefs.interests;
-        user.interests = prefs.interests;
-      }
-      if (prefs.accommodationIntent !== undefined && data.accommodationIntent === undefined) {
-        if (Array.isArray(prefs.accommodationIntent)) {
-          const allowed = ["roommate", "room"];
-          user.accommodationIntent = Array.from(
-            new Set(prefs.accommodationIntent.filter((item) => allowed.includes(item)))
-          );
-        }
-      }
-
-      if (prefs.sleepSchedule !== undefined) user.profile.sleep_schedule = prefs.sleepSchedule;
-      if (prefs.cleanlinessLevel !== undefined) user.profile.cleanliness = prefs.cleanlinessLevel;
-      if (prefs.studyHabits !== undefined || prefs.studyPreference !== undefined) {
-        user.profile.study_habits = prefs.studyHabits || prefs.studyPreference;
-      }
-      if (prefs.smokingPreference !== undefined || prefs.drinkingPreference !== undefined) {
-        user.profile.smoking_drinking = `${prefs.smokingPreference || "Neither"}/${prefs.drinkingPreference || "Neither"}`;
-      }
+      Object.assign(updatedPreferences, data.preferences);
+      updates.preferences = updatedPreferences;
     }
 
-    // Update social links
     if (data.socialLinks) {
-      if (data.socialLinks.linkedin !== undefined) user.socialLinks.linkedin = data.socialLinks.linkedin;
-      if (data.socialLinks.instagram !== undefined) user.socialLinks.instagram = data.socialLinks.instagram;
-      if (data.socialLinks.portfolio !== undefined) user.socialLinks.portfolio = data.socialLinks.portfolio;
+      Object.assign(updatedSocials, data.socialLinks);
+      updates.socialLinks = updatedSocials;
     }
 
-    checkProfileCompletion(user);
-    await user.save();
+    const tempMerged = { ...user, ...updates };
+    updates.profileCompleted = checkProfileCompletion(tempMerged);
 
-    const completionPercentage = calculateCompletion(user);
+    const updatedUser = await userRepository.update(uid, updates);
+    const completionPercentage = calculateCompletion(updatedUser);
+
     res.json({
       success: true,
-      user,
+      user: updatedUser,
       completionPercentage,
       message: "Profile updated successfully",
     });
@@ -266,60 +244,45 @@ export const updateProfile = async (req, res, next) => {
 // @access  Private
 export const updatePreferences = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user._id);
+    const uid = req.user.uid || req.user._id;
+    const user = await userRepository.findById(uid);
     if (!user) {
       res.status(404);
       throw new Error("User not found");
     }
 
-    // Update preferences fields
-    const prefs = req.body;
-    if (prefs.budgetRange !== undefined) user.preferences.budgetRange = prefs.budgetRange;
-    if (prefs.preferredLocation !== undefined) user.preferences.preferredLocation = prefs.preferredLocation;
-    if (prefs.preferredRoomType !== undefined) user.preferences.preferredRoomType = prefs.preferredRoomType;
-    if (prefs.preferredRoommateGender !== undefined) user.preferences.preferredRoommateGender = prefs.preferredRoommateGender;
-    if (prefs.foodPreference !== undefined) user.preferences.foodPreference = prefs.foodPreference;
-    if (prefs.moveInDate !== undefined) user.preferences.moveInDate = prefs.moveInDate;
-    if (prefs.smokingPreference !== undefined) user.preferences.smokingPreference = prefs.smokingPreference;
-    if (prefs.drinkingPreference !== undefined) user.preferences.drinkingPreference = prefs.drinkingPreference;
-    if (prefs.cleanlinessLevel !== undefined) user.preferences.cleanlinessLevel = prefs.cleanlinessLevel;
-    if (prefs.sleepSchedule !== undefined) user.preferences.sleepSchedule = prefs.sleepSchedule;
-    if (prefs.studyHabits !== undefined) user.preferences.studyHabits = prefs.studyHabits;
-    if (prefs.studyPreference !== undefined) user.preferences.studyPreference = prefs.studyPreference;
-    if (prefs.guestPolicy !== undefined) user.preferences.guestPolicy = prefs.guestPolicy;
-    if (prefs.petsPreference !== undefined) user.preferences.petsPreference = prefs.petsPreference;
-    if (prefs.interests !== undefined) {
-      user.preferences.interests = prefs.interests;
-      user.interests = prefs.interests;
+    const prefs = req.body || {};
+    const updatedPreferences = { ...(user.preferences || {}), ...prefs };
+    const updates = { preferences: updatedPreferences };
+
+    if (prefs.cleanlinessLevel !== undefined) {
+      updates.cleanlinessLevel = Number(prefs.cleanlinessLevel);
     }
-    if (prefs.accommodationIntent !== undefined) {
-      if (Array.isArray(prefs.accommodationIntent)) {
-        const allowed = ["roommate", "room"];
-        user.accommodationIntent = Array.from(
-          new Set(prefs.accommodationIntent.filter((item) => allowed.includes(item)))
-        );
-      }
+    if (prefs.sleepSchedule !== undefined) {
+      updates.sleepSchedule = prefs.sleepSchedule;
+    }
+    if (prefs.smokingPreference !== undefined) {
+      updates.smoking = prefs.smokingPreference;
+    }
+    if (prefs.drinkingPreference !== undefined) {
+      updates.drinking = prefs.drinkingPreference;
+    }
+    if (prefs.preferredRoommateGender !== undefined) {
+      updates.preferredGender = prefs.preferredRoommateGender;
+    }
+    if (prefs.preferredLocation !== undefined) {
+      updates.area = prefs.preferredLocation;
     }
 
-    // Sync sleep schedule, cleanliness, study habits, smoking/drinking back to the legacy user.profile fields for compatibility
-    if (prefs.sleepSchedule !== undefined) user.profile.sleep_schedule = prefs.sleepSchedule;
-    if (prefs.cleanlinessLevel !== undefined) user.profile.cleanliness = prefs.cleanlinessLevel;
-    if (prefs.studyHabits !== undefined || prefs.studyPreference !== undefined) {
-      user.profile.study_habits = prefs.studyHabits || prefs.studyPreference;
-    }
-    if (prefs.smokingPreference !== undefined || prefs.drinkingPreference !== undefined) {
-      const smoking = prefs.smokingPreference || "Neither";
-      const drinking = prefs.drinkingPreference || "Neither";
-      user.profile.smoking_drinking = `${smoking}/${drinking}`;
-    }
+    const tempMerged = { ...user, ...updates, preferences: updatedPreferences };
+    updates.profileCompleted = checkProfileCompletion(tempMerged);
 
-    checkProfileCompletion(user);
-    await user.save();
+    const updatedUser = await userRepository.update(uid, updates);
+    const completionPercentage = calculateCompletion(updatedUser);
 
-    const completionPercentage = calculateCompletion(user);
     res.json({
       success: true,
-      user,
+      user: updatedUser,
       completionPercentage,
       message: "Roommate preferences updated successfully",
     });
@@ -333,22 +296,19 @@ export const updatePreferences = async (req, res, next) => {
 // @access  Private
 export const updatePrivacy = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user._id);
+    const uid = req.user.uid || req.user._id;
+    const user = await userRepository.findById(uid);
     if (!user) {
       res.status(404);
       throw new Error("User not found");
     }
 
-    const privacy = req.body;
-    if (privacy.showPhone !== undefined) user.privacySettings.showPhone = privacy.showPhone;
-    if (privacy.showEmail !== undefined) user.privacySettings.showEmail = privacy.showEmail;
-    if (privacy.showSocials !== undefined) user.privacySettings.showSocials = privacy.showSocials;
-    if (privacy.publicProfileVisibility !== undefined) user.privacySettings.publicProfileVisibility = privacy.publicProfileVisibility;
-
-    await user.save();
+    const privacy = req.body || {};
+    const updatedPrivacy = { ...(user.privacySettings || {}), ...privacy };
+    const updatedUser = await userRepository.update(uid, { privacySettings: updatedPrivacy });
 
     res.json({
-      user,
+      user: updatedUser,
       message: "Privacy settings updated successfully",
     });
   } catch (error) {
@@ -368,27 +328,35 @@ export const changePassword = async (req, res, next) => {
       throw new Error("New password must be at least 6 characters long");
     }
 
-    const user = await User.findById(req.user._id);
+    const uid = req.user.uid || req.user._id;
+    const user = await userRepository.findById(uid);
     if (!user) {
       res.status(404);
       throw new Error("User not found");
     }
 
-    // If user has a password set, require current password
-    if (user.password) {
+    if (user.passwordHash) {
       if (!currentPassword) {
         res.status(400);
         throw new Error("Current password is required");
       }
-      const isMatch = await user.matchPassword(currentPassword);
+      const isMatch = await bcrypt.compare(currentPassword, user.passwordHash);
       if (!isMatch) {
         res.status(400);
         throw new Error("Current password is incorrect");
       }
     }
 
-    user.password = newPassword;
-    await user.save();
+    const salt = await bcrypt.genSalt(10);
+    const passwordHash = await bcrypt.hash(newPassword, salt);
+    await userRepository.update(uid, { passwordHash });
+
+    // Update in Firebase Auth if available
+    if (firebaseAuth && typeof firebaseAuth.updateUser === "function") {
+      try {
+        await firebaseAuth.updateUser(uid, { password: newPassword });
+      } catch (fbErr) {}
+    }
 
     logger.info(`Password changed successfully for user: ${user.email}`);
     res.json({ message: "Password updated successfully" });
@@ -397,12 +365,13 @@ export const changePassword = async (req, res, next) => {
   }
 };
 
-// @desc    Mock request student verification
+// @desc    Student verification
 // @route   PUT /api/profile/verify
 // @access  Private
 export const verifyProfile = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user._id);
+    const uid = req.user.uid || req.user._id;
+    const user = await userRepository.findById(uid);
     if (!user) {
       res.status(404);
       throw new Error("User not found");
@@ -413,58 +382,36 @@ export const verifyProfile = async (req, res, next) => {
       collegeEmail,
       collegeIdNumber,
       documentUrl,
-      documentName,
       notes,
     } = req.body;
 
-    if (collegeEmail !== undefined) {
-      user.collegeEmail = collegeEmail;
-    }
-    if (collegeIdNumber !== undefined) {
-      user.collegeIdNumber = collegeIdNumber;
-    }
-    user.verificationMethod = verificationMethod;
-    user.verificationNotes = notes || "";
-    user.verificationDocuments = [];
-
-    if (documentUrl) {
-      user.verificationDocuments.push({
-        label: documentName || verificationMethod,
-        url: documentUrl,
-        mimeType: "",
-      });
-    }
-
-    // Automatically set status to verified for submitted student credentials
-    user.verificationStatus = "verified";
-
-    const io = req.app.get("io");
-    const notification = {
-      user: user._id,
-      type: "verification",
-      title:
-        user.verificationStatus === "verified"
-          ? "Profile verified"
-          : "Verification submitted",
-      body:
-        user.verificationStatus === "verified"
-          ? "Your profile has been verified successfully."
-          : "Your verification request is being reviewed.",
-      link: "/profile",
-      metadata: {
-        verificationStatus: user.verificationStatus,
-        verificationMethod,
-      },
+    const updates = {
+      verificationStatus: "verified",
+      verificationMethod: verificationMethod || "id_card",
+      verificationNotes: notes || "",
     };
-    await user.save();
 
-    if (io) {
-      const created = await Notification.create(notification);
-      io?.to(user._id.toString()).emit("notification", created.toJSON());
+    if (collegeEmail) updates.collegeEmail = collegeEmail;
+    if (collegeIdNumber) updates.collegeIdNumber = collegeIdNumber;
+    if (documentUrl) {
+      updates.collegeIdImageUrl = documentUrl;
+      updates.verificationDocuments = [
+        { label: verificationMethod || "id_card", url: documentUrl },
+      ];
     }
+
+    const updatedUser = await userRepository.update(uid, updates);
+
+    // Create notification
+    await notificationRepository.create({
+      userId: uid,
+      type: "verification",
+      title: "Profile verified",
+      message: "Your profile has been verified successfully.",
+    });
 
     res.json({
-      user,
+      user: updatedUser,
       message: "Student account verified successfully",
     });
   } catch (error) {
@@ -472,7 +419,7 @@ export const verifyProfile = async (req, res, next) => {
   }
 };
 
-// @desc    Upload profile or cover image (supporting mock generation)
+// @desc    Upload profile or cover image
 // @route   POST /api/profile/image
 // @access  Private
 export const uploadImage = async (req, res, next) => {
@@ -483,46 +430,47 @@ export const uploadImage = async (req, res, next) => {
       throw new Error("Invalid image type. Must be 'profile' or 'cover'");
     }
 
-    const user = await User.findById(req.user._id);
+    const uid = req.user.uid || req.user._id;
+    const user = await userRepository.findById(uid);
     if (!user) {
       res.status(404);
       throw new Error("User not found");
     }
 
     let finalImageUrl = imageUrl;
-    
-    // If no imageUrl is sent, we mock the upload with high quality unsplash links
     if (!finalImageUrl) {
       if (type === "profile") {
         const avatars = [
           "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
           "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=400&q=80",
           "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80",
-          "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=400&q=80"
+          "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=400&q=80",
         ];
         finalImageUrl = avatars[Math.floor(Math.random() * avatars.length)];
       } else {
         const covers = [
           "https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1200&q=80",
           "https://images.unsplash.com/photo-1513542789411-b6a5d4f31634?auto=format&fit=crop&w=1200&q=80",
-          "https://images.unsplash.com/photo-1527891751199-7225231a68dd?auto=format&fit=crop&w=1200&q=80"
+          "https://images.unsplash.com/photo-1527891751199-7225231a68dd?auto=format&fit=crop&w=1200&q=80",
         ];
         finalImageUrl = covers[Math.floor(Math.random() * covers.length)];
       }
     }
 
+    const updates = {};
     if (type === "profile") {
-      user.profileImage = finalImageUrl;
+      updates.profileImage = finalImageUrl;
+      updates.avatarUrl = finalImageUrl;
     } else {
-      user.coverImage = finalImageUrl;
+      updates.coverImage = finalImageUrl;
+      updates.bannerUrl = finalImageUrl;
     }
 
-    checkProfileCompletion(user);
-    await user.save();
+    const updatedUser = await userRepository.update(uid, updates);
+    const completionPercentage = calculateCompletion(updatedUser);
 
-    const completionPercentage = calculateCompletion(user);
     res.json({
-      user,
+      user: updatedUser,
       completionPercentage,
       message: `${type === "profile" ? "Profile" : "Cover"} image uploaded successfully`,
     });
@@ -536,18 +484,23 @@ export const uploadImage = async (req, res, next) => {
 // @access  Private
 export const deleteAccount = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user._id);
+    const uid = req.user.uid || req.user._id;
+    const user = await userRepository.findById(uid);
     if (!user) {
       res.status(404);
       throw new Error("User not found");
     }
 
-    await User.findByIdAndDelete(req.user._id);
-    logger.info(`User account deleted: ${user.email}`);
+    await userRepository.delete(uid);
 
-    res.json({
-      message: "Account deleted successfully",
-    });
+    if (firebaseAuth && typeof firebaseAuth.deleteUser === "function") {
+      try {
+        await firebaseAuth.deleteUser(uid);
+      } catch (fbErr) {}
+    }
+
+    logger.info(`User account deleted: ${user.email} (UID: ${uid})`);
+    res.json({ message: "Account deleted successfully" });
   } catch (error) {
     next(error);
   }

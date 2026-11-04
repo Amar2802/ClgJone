@@ -1,12 +1,11 @@
 import "./utils/config.js";
-// Restarting node server for database validation
 import express from "express";
 import http from "http";
 import { Server } from "socket.io";
 import cors from "cors";
 import helmet from "helmet";
-import connectDB from "./utils/db.js";
 import logger from "./utils/logger.js";
+import "./config/firebaseAdmin.js";
 import { notFound, errorHandler } from "./middleware/errorHandler.js";
 import { authLimiter, apiLimiter } from "./middleware/rateLimiter.js";
 import authRoutes from "./routes/auth.js";
@@ -18,10 +17,6 @@ import notificationRoutes from "./routes/notifications.js";
 import communityRoutes from "./routes/community.js";
 import connectionRoutes from "./routes/connections.js";
 import statsRoutes from "./routes/stats.js";
-
-
-// Connect to MongoDB database
-connectDB();
 
 const app = express();
 const server = http.createServer(app);

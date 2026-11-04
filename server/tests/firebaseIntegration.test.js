@@ -1,20 +1,17 @@
 import { jest } from "@jest/globals";
 import request from "supertest";
 import { app, server } from "../server.js";
-import mongoose from "mongoose";
-import User from "../models/User.js";
-import { firebaseAuth, firestoreDb } from "../config/firebaseAdmin.js";
+import userRepository from "../repositories/userRepository.js";
+import { firebaseAuth } from "../config/firebaseAdmin.js";
 import {
   syncUserToFirestore,
   syncPersonalMessageToFirestore,
   syncCommunityMessageToFirestore,
   syncConnectionToFirestore,
-  isFirestoreReady,
 } from "../services/firestoreService.js";
 
 describe("Firebase Cross-Platform Integration & Verification Suite", () => {
   afterAll(async () => {
-    await mongoose.connection.close();
     if (server.listening) {
       await new Promise((resolve) => server.close(resolve));
     }
@@ -34,25 +31,23 @@ describe("Firebase Cross-Platform Integration & Verification Suite", () => {
       expect(res.body.message).toMatch(/not authorized|token verification failed/i);
     });
 
-    it("should accept valid Firebase ID token and map to canonical user", async () => {
+    it("should accept valid Firebase ID token and map to canonical user in Firestore", async () => {
       const mockUid = "firebase_user_canonical_789";
       const mockEmail = "mobile_student@college.edu";
 
-      // Mock verifyIdToken on firebaseAuth
       const verifySpy = jest.spyOn(firebaseAuth, "verifyIdToken").mockResolvedValue({
         uid: mockUid,
         email: mockEmail,
         name: "Mobile Student",
       });
 
-      // Mock User.findOne to return existing shadow user
-      const findOneSpy = jest.spyOn(User, "findOne").mockReturnValue({
-        select: jest.fn().mockResolvedValue({
-          _id: new mongoose.Types.ObjectId(),
-          email: mockEmail,
-          name: "Mobile Student",
-          firebaseUid: mockUid,
-        }),
+      const findSpy = jest.spyOn(userRepository, "findById").mockResolvedValue({
+        _id: mockUid,
+        id: mockUid,
+        uid: mockUid,
+        email: mockEmail,
+        name: "Mobile Student",
+        profile: { college: "Engineering Institute" },
       });
 
       const res = await request(app)
@@ -62,10 +57,10 @@ describe("Firebase Cross-Platform Integration & Verification Suite", () => {
 
       expect(res.body.email).toBe(mockEmail);
       verifySpy.mockRestore();
-      findOneSpy.mockRestore();
+      findSpy.mockRestore();
     });
 
-    it("should auto-provision local mirror when mobile Firebase user accesses web API for the first time", async () => {
+    it("should auto-provision user in Firestore when mobile Firebase user accesses web API for the first time", async () => {
       const mockUid = "new_flutter_user_999";
       const mockEmail = "new_flutter@college.edu";
 
@@ -75,22 +70,29 @@ describe("Firebase Cross-Platform Integration & Verification Suite", () => {
         name: "New Flutter User",
       });
 
-      const findOneSpy = jest.spyOn(User, "findOne").mockReturnValue({
-        select: jest.fn().mockResolvedValue(null),
-      });
+      const findSpy = jest.spyOn(userRepository, "findById")
+        .mockResolvedValueOnce(null)
+        .mockResolvedValue({
+          _id: mockUid,
+          id: mockUid,
+          uid: mockUid,
+          email: mockEmail,
+          name: "New Flutter User",
+          profileCompleted: false,
+        });
+
+      const findEmailSpy = jest.spyOn(userRepository, "findByEmail").mockResolvedValue(null);
 
       const createdUser = {
-        _id: new mongoose.Types.ObjectId(),
+        _id: mockUid,
+        id: mockUid,
+        uid: mockUid,
         email: mockEmail,
         name: "New Flutter User",
-        googleId: mockUid,
         profileCompleted: false,
       };
 
-      const createSpy = jest.spyOn(User, "create").mockResolvedValue(createdUser);
-      const findByIdSpy = jest.spyOn(User, "findById").mockReturnValue({
-        select: jest.fn().mockResolvedValue(createdUser),
-      });
+      const createSpy = jest.spyOn(userRepository, "create").mockResolvedValue(createdUser);
 
       const res = await request(app)
         .get("/api/users/me")
@@ -101,21 +103,22 @@ describe("Firebase Cross-Platform Integration & Verification Suite", () => {
       expect(createSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           email: mockEmail,
-          googleId: mockUid,
+          uid: mockUid,
         })
       );
 
       verifySpy.mockRestore();
-      findOneSpy.mockRestore();
+      findSpy.mockRestore();
+      findEmailSpy.mockRestore();
       createSpy.mockRestore();
-      findByIdSpy.mockRestore();
     });
   });
 
   describe("Firestore Source of Truth Schema Mappings", () => {
     it("should properly format and map user roommate preferences to Firestore schema", async () => {
       const mockUser = {
-        _id: new mongoose.Types.ObjectId(),
+        _id: "uid_roommate_test_1",
+        uid: "uid_roommate_test_1",
         firebaseUid: "uid_roommate_test_1",
         email: "roommate@college.edu",
         name: "Roommate Candidate",
@@ -149,14 +152,16 @@ describe("Firebase Cross-Platform Integration & Verification Suite", () => {
 
     it("should properly construct personal message schema with mobile push notification trigger", async () => {
       const mockSender = {
-        _id: new mongoose.Types.ObjectId(),
+        _id: "sender_uid_101",
+        uid: "sender_uid_101",
         firebaseUid: "sender_uid_101",
         name: "Sender Student",
         profileImage: "https://example.com/avatar.jpg",
       };
 
       const mockReceiver = {
-        _id: new mongoose.Types.ObjectId(),
+        _id: "receiver_uid_202",
+        uid: "receiver_uid_202",
         firebaseUid: "receiver_uid_202",
         name: "Receiver Student",
       };
@@ -175,7 +180,8 @@ describe("Firebase Cross-Platform Integration & Verification Suite", () => {
 
     it("should properly construct community message in shared room", async () => {
       const mockSender = {
-        _id: new mongoose.Types.ObjectId(),
+        _id: "sender_uid_comm",
+        uid: "sender_uid_comm",
         firebaseUid: "sender_uid_comm",
         name: "Community Student",
       };
@@ -194,11 +200,13 @@ describe("Firebase Cross-Platform Integration & Verification Suite", () => {
 
     it("should handle connections sync to connection_requests collection", async () => {
       const mockRequester = {
-        _id: new mongoose.Types.ObjectId(),
+        _id: "req_uid_01",
+        uid: "req_uid_01",
         firebaseUid: "req_uid_01",
       };
       const mockRecipient = {
-        _id: new mongoose.Types.ObjectId(),
+        _id: "rec_uid_02",
+        uid: "rec_uid_02",
         firebaseUid: "rec_uid_02",
       };
       const mockConn = {

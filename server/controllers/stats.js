@@ -1,6 +1,6 @@
-import User from "../models/User.js";
-import Connection from "../models/Connection.js";
-import Community from "../models/Community.js";
+import userRepository from "../repositories/userRepository.js";
+import connectionRepository from "../repositories/connectionRepository.js";
+import communityRepository from "../repositories/communityRepository.js";
 
 // In-memory cache for high-traffic platform stats (30-second TTL)
 let statsCache = {
@@ -19,7 +19,6 @@ export const _clearStatsCache = () => {
 export const getPlatformStats = async (req, res, next) => {
   try {
     const now = Date.now();
-    // Serve from memory cache if fresh (bypass in test unless requested)
     if (
       req.query?.fresh !== "true" &&
       statsCache.data &&
@@ -29,19 +28,10 @@ export const getPlatformStats = async (req, res, next) => {
     }
 
     const [verifiedStudents, uniqueCampuses, roommateMatches, campusClubs] = await Promise.all([
-      // 1. Verified students: genuine verification status only
-      User.countDocuments({ verificationStatus: "verified" }),
-
-      // 2. Unique colleges/campuses represented across registered student profiles
-      User.distinct("profile.college", {
-        "profile.college": { $exists: true, $nin: ["", null] },
-      }),
-
-      // 3. Confirmed roommate matches according to the application's existing matching logic (accepted connections)
-      Connection.countDocuments({ status: "accepted" }),
-
-      // 4. Actual student clubs / campus hubs
-      Community.countDocuments(),
+      userRepository.count({ verificationStatus: "verified" }),
+      userRepository.distinctColleges(),
+      connectionRepository.count({ status: "accepted" }),
+      communityRepository.count(),
     ]);
 
     const activeCampusesList = (uniqueCampuses || []).filter(
@@ -51,15 +41,12 @@ export const getPlatformStats = async (req, res, next) => {
     const statsData = {
       verifiedStudents: verifiedStudents || 0,
       activeCampuses: activeCampusesList.length,
-      // Since no formal institutional partnership accreditation table exists in the database,
-      // provide a truthful indicator instead of fabricating partner counts
       partnerCampuses: activeCampusesList.length > 0 ? `${activeCampusesList.length} Active` : "Coming soon",
       partnerCampusesLabel: activeCampusesList.length > 0 ? "Active Campuses" : "Partner Campuses",
       roommateMatches: roommateMatches || 0,
       campusClubs: campusClubs || 0,
     };
 
-    // Update in-memory cache
     statsCache = {
       data: statsData,
       timestamp: Date.now(),

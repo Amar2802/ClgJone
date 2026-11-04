@@ -1,5 +1,4 @@
-import mongoose from "mongoose";
-import Event from "../models/Event.js";
+import eventRepository from "../repositories/eventRepository.js";
 import logger from "../utils/logger.js";
 
 // @desc    Create a new event
@@ -8,21 +7,22 @@ import logger from "../utils/logger.js";
 export const createEvent = async (req, res, next) => {
   try {
     const { title, description, date, location } = req.body;
+    const currentUid = (req.user.uid || req.user._id).toString();
 
-    const college = req.user.profile?.college || "";
+    const college = req.user.profile?.college || req.user.college || "";
     if (!college) {
       res.status(400);
       throw new Error("You must complete your profile (setup college) to create events");
     }
 
-    const event = await Event.create({
+    const event = await eventRepository.create({
       title,
       description,
       date,
       location,
-      organizer: req.user._id,
+      organizerId: currentUid,
       college,
-      attendees: [req.user._id],
+      attendees: [currentUid],
     });
 
     logger.info(`Event created: "${title}" by organizer ${req.user.email}`);
@@ -37,16 +37,12 @@ export const createEvent = async (req, res, next) => {
 // @access  Private
 export const getEvents = async (req, res, next) => {
   try {
-    const college = req.user.profile?.college || "";
+    const college = req.user.profile?.college || req.user.college || "";
     if (!college) {
       return res.json([]);
     }
 
-    const events = await Event.find({ college })
-      .populate("organizer", "name")
-      .sort({ date: 1 })
-      .lean();
-
+    const events = await eventRepository.findByCollege(college);
     res.json(events);
   } catch (error) {
     next(error);
@@ -58,33 +54,21 @@ export const getEvents = async (req, res, next) => {
 // @access  Private
 export const rsvpEvent = async (req, res, next) => {
   try {
-    if (!mongoose.Types.ObjectId.isValid(req.params.eventId)) {
+    const { eventId } = req.params;
+    const currentUid = (req.user.uid || req.user._id).toString();
+
+    if (!eventId) {
       res.status(400);
-      throw new Error("Invalid event ID format");
+      throw new Error("Event ID is required");
     }
 
-    const event = await Event.findById(req.params.eventId);
-
-    if (!event) {
+    const updatedEvent = await eventRepository.toggleRsvp(eventId, currentUid);
+    if (!updatedEvent) {
       res.status(404);
       throw new Error("Event not found");
     }
 
-    const isAttending = event.attendees.includes(req.user._id);
-
-    if (isAttending) {
-      event.attendees = event.attendees.filter(
-        (id) => id.toString() !== req.user._id.toString()
-      );
-    } else {
-      event.attendees.push(req.user._id);
-    }
-
-    await event.save();
-    logger.info(`RSVP toggled for event: ${event.title} by user ${req.user.email}`);
-
-    const updatedEvent = await Event.findById(event._id).populate("organizer", "name");
-    
+    logger.info(`RSVP toggled for event: ${updatedEvent.title} by user ${req.user.email}`);
     res.json(updatedEvent);
   } catch (error) {
     next(error);

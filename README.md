@@ -80,8 +80,8 @@ Deployed using a high-availability decoupled architecture:
 | Layer | Technologies |
 |---|---|
 | **Frontend** | React 18, React Router v6, TanStack React Query v5, Tailwind CSS, Radix UI Primitives, Lucide React, Framer Motion |
-| **Backend** | Node.js (ES Modules), Express.js, Socket.io, Mongoose (MongoDB ODM), Joi validation, Winston Logger |
-| **Authentication** | JWT (JSON Web Tokens), BCrypt.js password hashing, Google OAuth 2.0 |
+| **Backend** | Node.js (ES Modules), Express.js, Socket.io, Cloud Firestore, Joi validation, Winston Logger |
+| **Authentication** | JWT (JSON Web Tokens), Firebase Authentication, Google OAuth 2.0 |
 | **Security** | Helmet HTTP security headers, CORS origin whitelisting, Express Rate Limiter |
 | **Testing** | Jest, Supertest, React Testing Library, CRACO |
 
@@ -104,7 +104,7 @@ Deployed using a high-availability decoupled architecture:
                                       │
                                       ▼
                   ┌────────────────────────────────────────┐
-                  │            MongoDB Atlas               │
+                  │            Cloud Firebase               │
                   │   Users • Connections • Messages •     │
                   │       Communities • Events             │
                   └────────────────────────────────────────┘

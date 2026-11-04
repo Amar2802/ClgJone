@@ -1,5 +1,5 @@
 import jwt from "jsonwebtoken";
-import User from "../models/User.js";
+import userRepository from "../repositories/userRepository.js";
 import logger from "../utils/logger.js";
 import { firebaseAuth } from "../config/firebaseAdmin.js";
 
@@ -13,80 +13,81 @@ export const protect = async (req, res, next) => {
     try {
       token = req.headers.authorization.split(" ")[1];
 
-      // 1. Attempt verification as Firebase ID token
+      // 1. Primary: Verify as Firebase ID token (Shared with Flutter mobile app)
       if (firebaseAuth && typeof firebaseAuth.verifyIdToken === "function") {
         try {
           const decodedFirebase = await firebaseAuth.verifyIdToken(token);
           if (decodedFirebase && decodedFirebase.uid) {
             req.firebaseUser = decodedFirebase;
 
-            // Find or associate corresponding MongoDB document for legacy controllers
-            let user = await User.findOne({
-              $or: [
-                { googleId: decodedFirebase.uid },
-                { email: (decodedFirebase.email || "").toLowerCase() },
-              ],
-            }).select("-password");
+            // Retrieve canonical user from Cloud Firestore
+            let user = await userRepository.findById(decodedFirebase.uid);
 
-            // If user exists only in Firebase (e.g., registered via mobile app), create local mirror
+            if (!user && decodedFirebase.email) {
+              user = await userRepository.findByEmail(decodedFirebase.email);
+            }
+
+            // Auto-provision initial Firestore profile if user registered on mobile
             if (!user && decodedFirebase.email) {
               try {
-                user = await User.create({
+                user = await userRepository.create({
+                  uid: decodedFirebase.uid,
                   email: decodedFirebase.email.toLowerCase(),
                   name: decodedFirebase.name || decodedFirebase.email.split("@")[0],
-                  googleId: decodedFirebase.uid,
                   profileImage: decodedFirebase.picture || "",
+                  avatarUrl: decodedFirebase.picture || "",
                   profileCompleted: false,
-                  verificationStatus: "unverified",
+                  verificationStatus: "not_verified",
                 });
-                logger.info(`Provisioned local shadow user for Firebase UID: ${decodedFirebase.uid}`);
+                logger.info(`Provisioned Firestore profile for Firebase UID: ${decodedFirebase.uid}`);
               } catch (createErr) {
-                // If race condition created it in parallel
-                user = await User.findOne({ email: decodedFirebase.email.toLowerCase() }).select("-password");
+                user = await userRepository.findById(decodedFirebase.uid);
               }
             }
 
             if (user) {
-              user.firebaseUid = decodedFirebase.uid;
               req.user = user;
               return next();
             }
           }
         } catch (firebaseErr) {
-          // Token is not a valid Firebase token; fall through to legacy JWT check
+          // Token is not a Firebase token; fall through to verification check
         }
       }
 
-      // 2. Fallback: Verify legacy JWT for transition period and existing automated tests
+      // 2. Secondary fallback: Verify legacy JWT token
       if (process.env.JWT_SECRET) {
         try {
-          const decodedJwt = jwt.verify(token, process.env.JWT_SECRET);
-          if (decodedJwt && decodedJwt.id) {
-            req.user = await User.findById(decodedJwt.id).select("-password");
-            if (!req.user) {
-              res.status(401);
-              return next(new Error("Not authorized, user not found"));
-            }
+          const decoded = jwt.verify(token, process.env.JWT_SECRET);
+          const userId = decoded.id || decoded.uid;
+          const user = await userRepository.findById(userId);
+
+          if (user) {
+            req.user = user;
             return next();
           }
         } catch (jwtErr) {
-          logger.error(`Token verification failed: ${jwtErr.message}`);
-          res.status(401);
-          return next(new Error("Not authorized, token verification failed"));
+          // JWT invalid
         }
       }
 
       res.status(401);
-      return next(new Error("Not authorized, token verification failed"));
+      throw new Error("Not authorized, token verification failed");
     } catch (error) {
-      logger.error(`Token verification failed: ${error.message}`);
       res.status(401);
-      return next(new Error("Not authorized, token verification failed"));
+      return next(error);
     }
   }
 
-  if (!token) {
-    res.status(401);
-    return next(new Error("Not authorized, no token provided"));
+  res.status(401);
+  return next(new Error("Not authorized, no token provided"));
+};
+
+export const adminOnly = (req, res, next) => {
+  if (req.user && (req.user.userType === "admin" || req.user.role === "admin")) {
+    next();
+  } else {
+    res.status(403);
+    next(new Error("Not authorized as an admin"));
   }
 };

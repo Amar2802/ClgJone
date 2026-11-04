@@ -1,11 +1,8 @@
 import request from "supertest";
 import { app, server } from "../server.js";
-import mongoose from "mongoose";
 
 describe("GET /api/health", () => {
   afterAll(async () => {
-    // Close mongoose connection and express server after tests
-    await mongoose.connection.close();
     if (server.listening) {
       await new Promise((resolve) => server.close(resolve));
     }

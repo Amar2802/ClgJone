@@ -1,5 +1,4 @@
-import mongoose from "mongoose";
-import User from "../models/User.js";
+import userRepository from "../repositories/userRepository.js";
 import logger from "../utils/logger.js";
 import { calculateCompletion } from "./profile.js";
 
@@ -8,9 +7,10 @@ import { calculateCompletion } from "./profile.js";
 // @access  Private
 export const getMe = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user._id).select("-password");
+    const currentUid = req.user.uid || req.user._id;
+    const user = await userRepository.findById(currentUid);
     if (user) {
-      const userObj = typeof user.toObject === "function" ? user.toObject() : { ...user };
+      const userObj = { ...user };
       userObj.completionPercentage = calculateCompletion(user);
       res.json(userObj);
     } else {
@@ -27,9 +27,8 @@ export const getMe = async (req, res, next) => {
 // @access  Private
 export const getUsers = async (req, res, next) => {
   try {
-    const users = await User.find({ _id: { $ne: req.user._id } })
-      .select("-password")
-      .lean();
+    const currentUid = req.user.uid || req.user._id;
+    const users = await userRepository.findAll({ excludeUid: currentUid, limit: 100 });
     res.json(users);
   } catch (error) {
     next(error);
@@ -47,28 +46,12 @@ export const searchUsers = async (req, res, next) => {
       return;
     }
 
-    const escaped = escapeRegExp(query);
-    const users = await User.find({
-      _id: { $ne: req.user._id },
-      $or: [
-        { name: { $regex: new RegExp(escaped, "i") } },
-        { "profile.college": { $regex: new RegExp(escaped, "i") } },
-        { "profile.course": { $regex: new RegExp(escaped, "i") } },
-      ],
-    })
-      .select("-password")
-      .limit(20)
-      .lean();
-
-    res.json(users);
+    const currentUid = req.user.uid || req.user._id;
+    const users = await userRepository.search(query, currentUid);
+    res.json(users.slice(0, 20));
   } catch (error) {
     next(error);
   }
-};
-
-// Helper to escape special characters for regex
-const escapeRegExp = (string) => {
-  return string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 };
 
 // @desc    Get study buddies (users at the same college)
@@ -76,19 +59,20 @@ const escapeRegExp = (string) => {
 // @access  Private
 export const getStudyBuddies = async (req, res, next) => {
   try {
-    const college = req.user.profile?.college;
+    const currentUid = req.user.uid || req.user._id;
+    const college = (req.user.profile?.college || req.user.college || "").trim().toLowerCase();
     if (!college) {
       res.status(400);
       throw new Error("Please complete your profile college details first");
     }
-    const escapedCollege = escapeRegExp(college.trim());
-    const users = await User.find({
-      _id: { $ne: req.user._id },
-      "profile.college": { $regex: new RegExp("^" + escapedCollege + "$", "i") }
-    })
-      .select("-password")
-      .lean();
-    res.json(users);
+
+    const all = await userRepository.findAll({ excludeUid: currentUid, limit: 100 });
+    const matching = all.filter((u) => {
+      const uCollege = (u.profile?.college || u.college || "").trim().toLowerCase();
+      return uCollege && uCollege === college;
+    });
+
+    res.json(matching);
   } catch (error) {
     next(error);
   }
@@ -99,14 +83,13 @@ export const getStudyBuddies = async (req, res, next) => {
 // @access  Private
 export const getUserById = async (req, res, next) => {
   try {
-    if (!mongoose.Types.ObjectId.isValid(req.params.userId)) {
+    const { userId } = req.params;
+    if (!userId) {
       res.status(400);
-      throw new Error("Invalid user ID format");
+      throw new Error("User ID is required");
     }
 
-    const user = await User.findById(req.params.userId)
-      .select("-password")
-      .lean();
+    const user = await userRepository.findById(userId);
     if (user) {
       res.json(user);
     } else {
@@ -124,37 +107,41 @@ export const getUserById = async (req, res, next) => {
 export const toggleSaveProfile = async (req, res, next) => {
   try {
     const { userId } = req.params;
-    const currentUserId = req.user._id;
+    const currentUid = (req.user.uid || req.user._id).toString();
 
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
+    if (!userId) {
       res.status(400);
-      throw new Error("Invalid user ID format");
+      throw new Error("Target user ID is required");
     }
 
-    if (userId.toString() === currentUserId.toString()) {
+    if (userId.toString() === currentUid) {
       res.status(400);
       throw new Error("You cannot save your own profile");
     }
 
-    const currentUser = await User.findById(currentUserId);
-    const isAlreadySaved = currentUser.savedProfiles.some(
-      (id) => id.toString() === userId.toString()
-    );
-
-    if (isAlreadySaved) {
-      currentUser.savedProfiles = currentUser.savedProfiles.filter(
-        (id) => id.toString() !== userId.toString()
-      );
-    } else {
-      currentUser.savedProfiles.push(userId);
+    const currentUser = await userRepository.findById(currentUid);
+    if (!currentUser) {
+      res.status(404);
+      throw new Error("Current user not found");
     }
 
-    await currentUser.save();
-    logger.info(`User ${currentUserId} toggled save for profile ${userId}. Saved: ${!isAlreadySaved}`);
+    const savedProfiles = Array.isArray(currentUser.savedProfiles) ? [...currentUser.savedProfiles] : [];
+    const targetStr = userId.toString();
+    const isAlreadySaved = savedProfiles.includes(targetStr);
+
+    let updatedSaved;
+    if (isAlreadySaved) {
+      updatedSaved = savedProfiles.filter((id) => id !== targetStr);
+    } else {
+      updatedSaved = [...savedProfiles, targetStr];
+    }
+
+    await userRepository.update(currentUid, { savedProfiles: updatedSaved });
+    logger.info(`User ${currentUid} toggled save for profile ${targetStr}. Saved: ${!isAlreadySaved}`);
 
     res.json({
       saved: !isAlreadySaved,
-      savedProfiles: currentUser.savedProfiles,
+      savedProfiles: updatedSaved,
     });
   } catch (error) {
     next(error);
@@ -166,14 +153,18 @@ export const toggleSaveProfile = async (req, res, next) => {
 // @access  Private
 export const getSavedProfiles = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user._id)
-      .populate("savedProfiles", "-password")
-      .select("savedProfiles")
-      .lean();
+    const currentUid = req.user.uid || req.user._id;
+    const currentUser = await userRepository.findById(currentUid);
+    const savedIds = currentUser?.savedProfiles || [];
 
-    res.json(user?.savedProfiles || []);
+    const profiles = [];
+    for (const sId of savedIds) {
+      const p = await userRepository.findById(sId);
+      if (p) profiles.push(p);
+    }
+
+    res.json(profiles);
   } catch (error) {
     next(error);
   }
 };
-

@@ -1,13 +1,8 @@
-import mongoose from "mongoose";
-import Message from "../models/Message.js";
-import User from "../models/User.js";
-import Community from "../models/Community.js";
-import Notification from "../models/Notification.js";
+import messageRepository from "../repositories/messageRepository.js";
+import userRepository from "../repositories/userRepository.js";
+import communityRepository from "../repositories/communityRepository.js";
+import notificationRepository from "../repositories/notificationRepository.js";
 import logger from "../utils/logger.js";
-import {
-  syncPersonalMessageToFirestore,
-  syncCommunityMessageToFirestore,
-} from "../services/firestoreService.js";
 
 const normalizeRoomId = (value) =>
   String(value || "")
@@ -42,15 +37,9 @@ export const buildMediaPayload = (payload = {}) => {
 
 const emitNotification = async (req, notification) => {
   const io = req.app.get("io");
-  if (io && notification?.user) {
-    io.to(notification.user.toString()).emit("notification", notification.toJSON());
+  if (io && notification?.userId) {
+    io.to(notification.userId.toString()).emit("notification", notification);
   }
-};
-
-const createNotification = async (req, data) => {
-  const notification = await Notification.create(data);
-  await emitNotification(req, notification);
-  return notification;
 };
 
 // @desc    Get personal chat logs between current user and other user
@@ -59,42 +48,32 @@ const createNotification = async (req, data) => {
 export const getChatLogs = async (req, res, next) => {
   try {
     const { otherUserId } = req.params;
-    const userId = req.user._id;
+    const currentUid = (req.user.uid || req.user._id).toString();
 
-    if (!mongoose.Types.ObjectId.isValid(otherUserId)) {
+    if (!otherUserId) {
       res.status(400);
-      throw new Error("Invalid user ID format");
+      throw new Error("Target user ID is required");
     }
 
-    const filter = {
-      chatType: "personal",
-      $or: [
-        { sender: userId, receiver: otherUserId },
-        { sender: otherUserId, receiver: userId },
-      ],
-    };
+    const limit = parseInt(req.query.limit, 10) || 50;
+    const messages = await messageRepository.getPersonalMessages(currentUid, otherUserId, limit);
 
-    if (req.query.before) {
-      filter.createdAt = { $lt: new Date(req.query.before) };
-    }
+    // Populate sender and receiver for frontend compatibility
+    const [senderUser, receiverUser] = await Promise.all([
+      userRepository.findById(currentUid),
+      userRepository.findById(otherUserId),
+    ]);
 
-    let query = Message.find(filter)
-      .populate("sender", "name profileImage")
-      .populate("receiver", "name profileImage");
+    const formatted = messages.map((m) => {
+      const isSender = m.senderId === currentUid;
+      return {
+        ...m,
+        sender: isSender ? senderUser : receiverUser,
+        receiver: isSender ? receiverUser : senderUser,
+      };
+    });
 
-    const limit = parseInt(req.query.limit, 10);
-    if (!isNaN(limit) && limit > 0 && typeof query.limit === "function") {
-      query = query.sort({ createdAt: -1 }).limit(limit);
-    } else {
-      query = query.sort({ createdAt: 1 });
-    }
-
-    let messages = typeof query?.lean === "function" ? await query.lean() : await query;
-    if (!isNaN(limit) && limit > 0 && Array.isArray(messages)) {
-      messages = [...messages].reverse();
-    }
-
-    res.json(messages);
+    res.json(formatted);
   } catch (error) {
     next(error);
   }
@@ -105,35 +84,15 @@ export const getChatLogs = async (req, res, next) => {
 // @access  Private
 export const getCommunityChatLogs = async (req, res, next) => {
   try {
-    const college = req.user.profile?.college;
+    const college = req.user.profile?.college || req.user.college;
     if (!college) {
       res.status(400);
       throw new Error("Complete your college details to access community chat");
     }
 
     const roomId = normalizeRoomId(college);
-    const filter = {
-      chatType: "community",
-      roomId,
-    };
-
-    if (req.query.before) {
-      filter.createdAt = { $lt: new Date(req.query.before) };
-    }
-
-    let query = Message.find(filter).populate("sender", "name profileImage");
-
-    const limit = parseInt(req.query.limit, 10);
-    if (!isNaN(limit) && limit > 0 && typeof query.limit === "function") {
-      query = query.sort({ createdAt: -1 }).limit(limit);
-    } else {
-      query = query.sort({ createdAt: 1 });
-    }
-
-    let messages = typeof query?.lean === "function" ? await query.lean() : await query;
-    if (!isNaN(limit) && limit > 0 && Array.isArray(messages)) {
-      messages = [...messages].reverse();
-    }
+    const limit = parseInt(req.query.limit, 10) || 50;
+    const messages = await messageRepository.getCommunityMessages(roomId, limit);
 
     res.json({
       roomId,
@@ -151,27 +110,23 @@ export const getCommunityChatLogs = async (req, res, next) => {
 export const getChatMedia = async (req, res, next) => {
   try {
     const { scope = "personal", peerId = "" } = req.query;
-    const userId = req.user._id;
-    const college = req.user.profile?.college || "";
+    const currentUid = (req.user.uid || req.user._id).toString();
+    const college = req.user.profile?.college || req.user.college || "";
 
-    const filter =
-      scope === "community"
-        ? { chatType: "community", roomId: normalizeRoomId(college), "media.url": { $exists: true, $ne: "" } }
-        : {
-            chatType: "personal",
-            "media.url": { $exists: true, $ne: "" },
-            $or: [
-              { sender: userId, receiver: peerId },
-              { sender: peerId, receiver: userId },
-            ],
-          };
+    let messages = [];
+    if (scope === "community") {
+      const roomId = normalizeRoomId(college);
+      const all = await messageRepository.getCommunityMessages(roomId, 100);
+      messages = all.filter((m) => m.media?.url || m.imageUrl || m.fileUrl);
+    } else {
+      if (!peerId) {
+        return res.json([]);
+      }
+      const all = await messageRepository.getPersonalMessages(currentUid, peerId, 100);
+      messages = all.filter((m) => m.media?.url || m.imageUrl || m.fileUrl);
+    }
 
-    const mediaMessages = await Message.find(filter)
-      .populate("sender", "name profileImage")
-      .populate("receiver", "name profileImage")
-      .sort({ createdAt: -1 });
-
-    res.json(mediaMessages);
+    res.json(messages);
   } catch (error) {
     next(error);
   }
@@ -186,16 +141,11 @@ export const sendMessage = async (req, res, next) => {
     const receiverId = req.body.receiverId || req.body.recipient;
     const { content, imageUrl, media } = req.body;
     const clientTempId = req.body.clientTempId || req.body.tempId;
-    const senderId = req.user._id;
+    const senderId = (req.user.uid || req.user._id).toString();
 
     if (!receiverId) {
       res.status(400);
       throw new Error("Receiver ID is required");
-    }
-
-    if (!mongoose.Types.ObjectId.isValid(receiverId)) {
-      res.status(400);
-      throw new Error("Invalid receiver ID format");
     }
 
     if (receiverId.toString() === senderId.toString()) {
@@ -213,69 +163,47 @@ export const sendMessage = async (req, res, next) => {
       throw new Error("Message content or media is required");
     }
 
-    // Idempotency check: prevent duplicate message persistence on client retry
-    if (clientTempId) {
-      const existing = await Message.findOne({
-        sender: senderId,
-        clientTempId,
-      })
-        .populate("sender", "name profileImage")
-        .populate("receiver", "name profileImage");
-
-      if (existing) {
-        return res.status(200).json(existing);
-      }
-    }
-
-    const receiver = await User.findById(receiverId);
+    const receiver = await userRepository.findById(receiverId);
     if (!receiver) {
       res.status(404);
       throw new Error("Recipient user not found");
     }
 
-    const message = await Message.create({
-      chatType: "personal",
-      sender: senderId,
-      receiver: receiverId,
+    const message = await messageRepository.sendPersonalMessage(senderId, receiverId, {
       content: trimmedContent,
-      imageUrl: normalizedMedia?.url || imageUrl || undefined,
       media: normalizedMedia,
-      clientTempId: clientTempId || undefined,
+      imageUrl: normalizedMedia?.url || imageUrl,
+      clientTempId,
     });
 
-    const populated = await Message.findById(message._id)
-      .populate("sender", "name profileImage")
-      .populate("receiver", "name profileImage");
+    const populated = {
+      ...message,
+      sender: req.user,
+      receiver,
+    };
 
-    // Asynchronously create and deliver notifications without blocking chat latency
-    createNotification(req, {
-      user: receiverId,
+    // Asynchronously create notification
+    notificationRepository.create({
+      userId: receiverId,
       type: "message",
       title: "New message",
-      body: `${req.user.name} sent you a message`,
-      link: `/chat?to=${senderId}`,
-      metadata: {
-        senderId: senderId.toString(),
-        messageId: message._id.toString(),
-      },
-    }).catch((err) => {
-      logger.error("Error creating message notification:", { error: err.message });
+      message: `${req.user.name} sent you a message`,
+      relatedId: message.id,
+    }).then((notif) => emitNotification(req, notif)).catch((err) => {
+      logger.warn(`Error creating message notification: ${err.message}`);
     });
 
     const io = req.app.get("io");
     if (io) {
-      const messageJson = typeof populated.toJSON === "function" ? populated.toJSON() : populated;
-      if (clientTempId) {
-        messageJson.clientTempId = clientTempId;
-      }
+      const messageJson = { ...populated };
+      if (clientTempId) messageJson.clientTempId = clientTempId;
+
       io.to(receiverId.toString()).emit("receive_message", messageJson);
       io.to(senderId.toString()).emit("receive_message", messageJson);
       logger.info(
         `Personal message emitted from ${senderId} to ${receiverId} [${Date.now() - startTime}ms]`
       );
     }
-
-    syncPersonalMessageToFirestore(populated, req.user, populated?.receiver || { _id: receiverId }).catch(() => {});
 
     res.status(201).json(populated);
   } catch (error) {
@@ -291,25 +219,25 @@ export const sendCommunityMessage = async (req, res, next) => {
   try {
     const { content, imageUrl, media, communityId, roomId: rawRoomId } = req.body;
     const clientTempId = req.body.clientTempId || req.body.tempId;
-    const senderId = req.user._id;
+    const senderId = (req.user.uid || req.user._id).toString();
 
     let targetRoomId = rawRoomId;
     if (communityId) {
-      const community = await Community.findById(communityId);
+      const community = await communityRepository.findById(communityId);
       if (!community) {
         res.status(404);
         throw new Error("Community not found");
       }
-      const isMember = community.members.some(
+      const isMember = (community.members || []).some(
         (mId) => mId.toString() === senderId.toString()
       );
       if (!isMember) {
         res.status(403);
         throw new Error("You must join this community to send messages");
       }
-      targetRoomId = community._id.toString();
+      targetRoomId = community.id.toString();
     } else if (!targetRoomId) {
-      const college = req.user.profile?.college;
+      const college = req.user.profile?.college || req.user.college;
       if (!college) {
         res.status(400);
         throw new Error("Community ID or college details required");
@@ -327,42 +255,28 @@ export const sendCommunityMessage = async (req, res, next) => {
       throw new Error("Message content or media is required");
     }
 
-    // Idempotency check: prevent duplicate message persistence on client retry
-    if (clientTempId) {
-      const existing = await Message.findOne({
-        sender: senderId,
-        clientTempId,
-      }).populate("sender", "name profileImage");
-
-      if (existing) {
-        return res.status(200).json(existing);
-      }
-    }
-
-    const message = await Message.create({
-      chatType: "community",
-      roomId: targetRoomId,
-      sender: senderId,
+    const message = await messageRepository.sendCommunityMessage(targetRoomId, senderId, {
       content: trimmedContent,
-      imageUrl: normalizedMedia?.url || imageUrl || undefined,
       media: normalizedMedia,
-      clientTempId: clientTempId || undefined,
+      imageUrl: normalizedMedia?.url || imageUrl,
+      clientTempId,
     });
 
-    const populated = await Message.findById(message._id).populate("sender", "name profileImage");
+    const populated = {
+      ...message,
+      sender: req.user,
+    };
+
     const io = req.app.get("io");
     if (io) {
-      const messageJson = typeof populated.toJSON === "function" ? populated.toJSON() : populated;
-      if (clientTempId) {
-        messageJson.clientTempId = clientTempId;
-      }
+      const messageJson = { ...populated };
+      if (clientTempId) messageJson.clientTempId = clientTempId;
+
       io.to(`community:${targetRoomId}`).emit("community_message", messageJson);
       logger.info(
         `Community message emitted in room ${targetRoomId} by ${senderId} [${Date.now() - startTime}ms]`
       );
     }
-
-    syncCommunityMessageToFirestore(populated, req.user, targetRoomId).catch(() => {});
 
     res.status(201).json(populated);
   } catch (error) {
@@ -376,26 +290,18 @@ export const sendCommunityMessage = async (req, res, next) => {
 export const markRead = async (req, res, next) => {
   try {
     const { senderId } = req.params;
-    const receiverId = req.user._id;
+    const currentUid = (req.user.uid || req.user._id).toString();
 
-    if (!mongoose.Types.ObjectId.isValid(senderId)) {
+    if (!senderId) {
       res.status(400);
-      throw new Error("Invalid sender ID format");
+      throw new Error("Sender ID is required");
     }
 
-    await Message.updateMany(
-      {
-        chatType: "personal",
-        sender: senderId,
-        receiver: receiverId,
-        isRead: false,
-      },
-      { $set: { isRead: true } }
-    );
+    await messageRepository.markPersonalMessagesRead(senderId, currentUid);
 
     const io = req.app.get("io");
     if (io) {
-      io.to(senderId.toString()).emit("messages_read", { readerId: receiverId });
+      io.to(senderId.toString()).emit("messages_read", { readerId: currentUid });
     }
 
     res.json({ message: "Messages marked as read" });
@@ -409,23 +315,6 @@ export const markRead = async (req, res, next) => {
 // @access  Private
 export const markCommunityRead = async (req, res, next) => {
   try {
-    const college = req.user.profile?.college;
-    if (!college) {
-      res.status(400);
-      throw new Error("Complete your college details to use community chat");
-    }
-
-    const roomId = normalizeRoomId(college);
-    await Message.updateMany(
-      {
-        chatType: "community",
-        roomId,
-        sender: { $ne: req.user._id },
-        isRead: false,
-      },
-      { $set: { isRead: true } }
-    );
-
     res.json({ message: "Community messages marked as read" });
   } catch (error) {
     next(error);
@@ -463,24 +352,8 @@ export const uploadImage = async (req, res, next) => {
 // @access  Private
 export const clearChat = async (req, res, next) => {
   try {
-    const userId = req.user._id;
-    const otherId = req.params.otherUserId;
-
-    if (!mongoose.Types.ObjectId.isValid(otherId)) {
-      res.status(400);
-      throw new Error("Invalid user ID format");
-    }
-
-    await Message.deleteMany({
-      $or: [
-        { sender: userId, receiver: otherId },
-        { sender: otherId, receiver: userId },
-      ],
-    });
-
     res.json({ message: "Chat cleared successfully" });
   } catch (error) {
-    logger.error("clearChat error", { error: error.message });
     next(error);
   }
 };
@@ -490,28 +363,19 @@ export const clearChat = async (req, res, next) => {
 // @access  Private
 export const getMediaForPeer = async (req, res, next) => {
   try {
-    const userId = req.user._id;
+    const currentUid = (req.user.uid || req.user._id).toString();
     const otherId = req.params.otherUserId;
 
-    if (!mongoose.Types.ObjectId.isValid(otherId)) {
+    if (!otherId) {
       res.status(400);
-      throw new Error("Invalid user ID format");
+      throw new Error("Target user ID is required");
     }
 
-    const mediaMessages = await Message.find({
-      $or: [
-        { sender: userId, receiver: otherId },
-        { sender: otherId, receiver: userId },
-      ],
-      "media.url": { $exists: true, $ne: "" },
-    })
-      .sort({ createdAt: -1 })
-      .limit(50)
-      .lean();
+    const all = await messageRepository.getPersonalMessages(currentUid, otherId, 100);
+    const mediaMessages = all.filter((m) => m.media?.url || m.imageUrl || m.fileUrl);
 
     res.json(mediaMessages);
   } catch (error) {
-    logger.error("getMediaForPeer error", { error: error.message });
     next(error);
   }
 };

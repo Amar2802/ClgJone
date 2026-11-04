@@ -27,6 +27,13 @@ import { useToast } from "@/hooks/use-toast";
 import { useUsersQuery, useCommunitiesQuery, QUERY_KEYS } from "@/hooks/useAppData";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  subscribeToChatMessages,
+  subscribeToCommunityMessages,
+  getOrCreatePersonalChat,
+  sendPersonalChatMessage,
+  sendCommunityChatMessage,
+} from "@/services/firestore/chats";
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -363,8 +370,76 @@ const Chat = () => {
         }
       });
 
+    // Real-time bidirectional Firestore synchronization
+    let unsubFirestore = null;
+    const currentUid = user?.uid || user?._id;
+
+    if (mode === "personal" && peerId && currentUid) {
+      getOrCreatePersonalChat(currentUid, peerId)
+        .then((chat) => {
+          if (abortController.signal.aborted) return;
+          unsubFirestore = subscribeToChatMessages(chat.id, (liveMessages) => {
+            if (abortController.signal.aborted || !liveMessages?.length) return;
+            setMessages((prev) => {
+              const pending = prev.filter((m) => m.status === "pending" || m.status === "failed");
+              const messageMap = new Map();
+              prev.forEach((m) => {
+                if (m._id) messageMap.set(m._id.toString(), m);
+              });
+              liveMessages.forEach((lm) => {
+                messageMap.set(lm._id.toString(), lm);
+              });
+              pending.forEach((p) => {
+                if (!messageMap.has(p._id?.toString()) && !messageMap.has(p.clientTempId)) {
+                  messageMap.set(p._id?.toString() || p.clientTempId, p);
+                }
+              });
+              return Array.from(messageMap.values()).sort(
+                (a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0)
+              );
+            });
+            setLoadingChat(false);
+          });
+        })
+        .catch((e) => {
+          console.warn("[Firestore Chat] Error initializing personal listener:", e);
+        });
+    } else if (mode === "community" && selectedCommunity) {
+      const roomKey =
+        selectedCommunity.roomId ||
+        selectedCommunity.name?.toLowerCase().replace(/[^a-z0-9]+/g, "-") ||
+        selectedCommunity._id ||
+        "global";
+
+      unsubFirestore = subscribeToCommunityMessages(roomKey, (liveMessages) => {
+        if (abortController.signal.aborted || !liveMessages?.length) return;
+        setMessages((prev) => {
+          const pending = prev.filter((m) => m.status === "pending" || m.status === "failed");
+          const messageMap = new Map();
+          prev.forEach((m) => {
+            if (m._id) messageMap.set(m._id.toString(), m);
+          });
+          liveMessages.forEach((lm) => {
+            messageMap.set(lm._id.toString(), lm);
+          });
+          pending.forEach((p) => {
+            if (!messageMap.has(p._id?.toString()) && !messageMap.has(p.clientTempId)) {
+              messageMap.set(p._id?.toString() || p.clientTempId, p);
+            }
+          });
+          return Array.from(messageMap.values()).sort(
+            (a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0)
+          );
+        });
+        setLoadingChat(false);
+      });
+    }
+
     return () => {
       abortController.abort();
+      if (typeof unsubFirestore === "function") {
+        unsubFirestore();
+      }
     };
   }, [user, mode, selectedCommunity, peerId]);
 
@@ -582,12 +657,41 @@ const Chat = () => {
     try {
       let res;
       if (mode === "community" && selectedCommunity) {
+        const roomKey =
+          selectedCommunity.roomId ||
+          selectedCommunity.name?.toLowerCase().replace(/[^a-z0-9]+/g, "-") ||
+          selectedCommunity._id ||
+          "global";
+
+        sendCommunityChatMessage({
+          roomId: roomKey,
+          senderId: user?.uid || user?._id,
+          senderName: user?.name,
+          senderAvatarUrl: user?.avatarUrl || user?.profileImage,
+          content,
+          media,
+        }).catch((err) => console.warn("[Firestore Chat] Direct community write fallback:", err));
+
         res = await api.post(`/api/communities/${selectedCommunity._id}/messages`, {
           content,
           ...(media ? { media } : {}),
           clientTempId: tempId,
         });
       } else if (mode === "personal" && peerId) {
+        getOrCreatePersonalChat(user?.uid || user?._id, peerId)
+          .then((chat) =>
+            sendPersonalChatMessage({
+              chatId: chat.id,
+              senderId: user?.uid || user?._id,
+              senderName: user?.name,
+              senderAvatarUrl: user?.avatarUrl || user?.profileImage,
+              receiverId: peerId,
+              content,
+              media,
+            })
+          )
+          .catch((err) => console.warn("[Firestore Chat] Direct personal write fallback:", err));
+
         res = await api.post("/api/messages", {
           receiverId: peerId,
           recipient: peerId,

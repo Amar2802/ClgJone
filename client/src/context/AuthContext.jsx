@@ -1,7 +1,24 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, useRef } from "react";
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signInWithPopup,
+  signOut as firebaseSignOut,
+  sendPasswordResetEmail,
+  updateProfile,
+} from "firebase/auth";
+import { auth, googleProvider } from "@/firebase";
 import { api } from "@/services/api";
 import { initiateSocketConnection, disconnectSocket } from "@/utils/socket";
 import { isTokenExpired } from "@/utils/token";
+import {
+  getUserDocument,
+  setUserDocument,
+  updateUserDocument,
+  subscribeToUser,
+} from "@/services/firestore/users";
+import { syncRoommateProfile } from "@/services/firestore/roommates";
 
 const AuthContext = createContext({
   user: null,
@@ -11,6 +28,8 @@ const AuthContext = createContext({
   signOut: () => {},
   updateUser: () => {},
   refreshUser: async () => {},
+  signInWithGoogle: async () => {},
+  sendPasswordReset: async () => {},
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -36,17 +55,17 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(() => {
     try {
       const token = localStorage.getItem("token");
-      // If there is a valid unexpired token, remain in loading state until verified
       return Boolean(token && !isTokenExpired(token));
     } catch {
       return false;
     }
   });
 
+  const userUnsubRef = useRef(null);
+
   const fetchCurrentUser = async () => {
     const token = localStorage.getItem("token");
 
-    // If there is no token or the token is already expired, clean up immediately
     if (!token || isTokenExpired(token)) {
       if (token) {
         localStorage.removeItem("token");
@@ -59,37 +78,30 @@ export const AuthProvider = ({ children }) => {
 
     try {
       const userData = await api.get("/api/users/me");
-
-      // Verify that this response corresponds to the active session token
       if (localStorage.getItem("token") === token) {
         setUser(userData);
         localStorage.setItem("user", JSON.stringify(userData));
-        if (userData?._id) {
-          initiateSocketConnection(userData._id);
+        if (userData?._id || userData?.uid) {
+          initiateSocketConnection(userData._id || userData.uid);
         }
       }
       return userData;
     } catch (error) {
       console.error("Failed to fetch current user:", error);
-
-      // Only act if the token we checked is still the active one
       if (localStorage.getItem("token") === token) {
-        // Clear authentication ONLY when the server confirms session is invalid or expired
         if (error.status === 401 || error.status === 403) {
           localStorage.removeItem("token");
           localStorage.removeItem("user");
           setUser(null);
           disconnectSocket();
         } else {
-          // Temporary network errors, server outages (e.g. Render spin-up 502/503), or 500s:
-          // Preserve the stored token and cached user session so users are not logged out
           const cached = localStorage.getItem("user");
           if (cached) {
             try {
               const cachedUserData = JSON.parse(cached);
               setUser(cachedUserData);
-              if (cachedUserData?._id) {
-                initiateSocketConnection(cachedUserData._id);
+              if (cachedUserData?._id || cachedUserData?.uid) {
+                initiateSocketConnection(cachedUserData._id || cachedUserData.uid);
               }
             } catch {
               // ignore json parse error
@@ -103,10 +115,66 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const syncUserFromFirebase = async (fbUser) => {
+    if (!fbUser) return null;
+
+    try {
+      const idToken = await fbUser.getIdToken();
+      localStorage.setItem("token", idToken);
+
+      let firestoreUser = await getUserDocument(fbUser.uid);
+      if (!firestoreUser) {
+        const initialData = {
+          uid: fbUser.uid,
+          email: fbUser.email || "",
+          name: fbUser.displayName || (fbUser.email ? fbUser.email.split("@")[0] : "Student"),
+          avatarUrl: fbUser.photoURL || "",
+          profileCompleted: false,
+          isActive: true,
+        };
+        firestoreUser = await setUserDocument(fbUser.uid, initialData, true);
+      }
+
+      setUser(firestoreUser);
+      localStorage.setItem("user", JSON.stringify(firestoreUser));
+      initiateSocketConnection(firestoreUser.uid || firestoreUser._id);
+
+      if (userUnsubRef.current) {
+        userUnsubRef.current();
+      }
+      userUnsubRef.current = subscribeToUser(fbUser.uid, (updatedProfile) => {
+        if (updatedProfile) {
+          setUser(updatedProfile);
+          localStorage.setItem("user", JSON.stringify(updatedProfile));
+        }
+      });
+
+      return firestoreUser;
+    } catch (err) {
+      console.warn("[AuthContext] Firebase sync fallback:", err.message);
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchCurrentUser();
 
-    // Listen for confirmed unauthorized events from api.js
+    // Firebase Auth listener
+    let unsubscribeAuth = () => {};
+    if (auth && typeof onAuthStateChanged === "function") {
+      try {
+        unsubscribeAuth = onAuthStateChanged(auth, async (fbUser) => {
+          if (fbUser) {
+            await syncUserFromFirebase(fbUser);
+          }
+        });
+      } catch (e) {
+        // Safe in test environments
+      }
+    }
+
     const handleUnauthorized = () => {
       localStorage.removeItem("token");
       localStorage.removeItem("user");
@@ -120,6 +188,10 @@ export const AuthProvider = ({ children }) => {
     }
 
     return () => {
+      unsubscribeAuth();
+      if (userUnsubRef.current) {
+        userUnsubRef.current();
+      }
       if (typeof window !== "undefined") {
         window.removeEventListener("auth:unauthorized", handleUnauthorized);
       }
@@ -127,42 +199,93 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
+  const refreshUser = async () => {
+    if (auth?.currentUser) {
+      return syncUserFromFirebase(auth.currentUser);
+    }
+    return fetchCurrentUser();
+  };
+
   const signIn = (token, userData) => {
     localStorage.setItem("token", token);
     if (userData) {
       localStorage.setItem("user", JSON.stringify(userData));
     }
     setUser(userData);
-    if (userData?._id) {
-      initiateSocketConnection(userData._id);
+    if (userData?._id || userData?.uid) {
+      initiateSocketConnection(userData._id || userData.uid);
     }
     setLoading(false);
+
+    // If string credentials passed, support Firebase direct
+    if (typeof token === "string" && typeof userData === "string") {
+      signInWithEmailAndPassword(auth, token, userData)
+        .then((cred) => syncUserFromFirebase(cred.user))
+        .catch(() => {});
+    }
+    return userData;
   };
 
-  const signUp = (token, userData) => {
+  const signUp = (token, userData, name) => {
     localStorage.setItem("token", token);
     if (userData) {
       localStorage.setItem("user", JSON.stringify(userData));
     }
     setUser(userData);
-    if (userData?._id) {
-      initiateSocketConnection(userData._id);
+    if (userData?._id || userData?.uid) {
+      initiateSocketConnection(userData._id || userData.uid);
     }
     setLoading(false);
+
+    if (typeof token === "string" && typeof userData === "string") {
+      createUserWithEmailAndPassword(auth, token, userData)
+        .then(async (cred) => {
+          if (name) {
+            await updateProfile(cred.user, { displayName: name });
+          }
+          return syncUserFromFirebase(cred.user);
+        })
+        .catch(() => {});
+    }
+    return userData;
+  };
+
+  const signInWithGoogle = async () => {
+    const userCredential = await signInWithPopup(auth, googleProvider);
+    return syncUserFromFirebase(userCredential.user);
+  };
+
+  const sendPasswordReset = async (email) => {
+    if (!email) throw new Error("Email is required for password reset");
+    await sendPasswordResetEmail(auth, email);
   };
 
   const signOut = () => {
-    api.post("/api/auth/logout").catch(() => {});
+    // Clear synchronous session instantly
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     setUser(null);
     disconnectSocket();
     setLoading(false);
+
+    if (userUnsubRef.current) {
+      userUnsubRef.current();
+      userUnsubRef.current = null;
+    }
+
+    try {
+      api.post("/api/auth/logout").catch(() => {});
+      if (auth) {
+        firebaseSignOut(auth).catch(() => {});
+      }
+    } catch {
+      // ignore
+    }
   };
 
-  const updateUser = (updatedUser) => {
+  const updateUser = (updatedData) => {
     setUser((prev) => {
-      const merged = prev ? { ...prev, ...updatedUser } : updatedUser;
+      const merged = prev ? { ...prev, ...updatedData } : updatedData;
       if (merged) {
         localStorage.setItem("user", JSON.stringify(merged));
       } else {
@@ -170,10 +293,14 @@ export const AuthProvider = ({ children }) => {
       }
       return merged;
     });
-  };
 
-  const refreshUser = async () => {
-    return await fetchCurrentUser();
+    const targetUid = user?.uid || user?._id || auth?.currentUser?.uid;
+    if (targetUid) {
+      updateUserDocument(targetUid, updatedData).catch(() => {});
+      if (updatedData.isLookingForRoommate !== undefined || updatedData.cleanlinessLevel || updatedData.preferences) {
+        syncRoommateProfile({ ...user, ...updatedData, uid: targetUid }).catch(() => {});
+      }
+    }
   };
 
   return (
@@ -183,6 +310,8 @@ export const AuthProvider = ({ children }) => {
         loading,
         signIn,
         signUp,
+        signInWithGoogle,
+        sendPasswordReset,
         signOut,
         updateUser,
         refreshUser,

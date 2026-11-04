@@ -1,3 +1,5 @@
+import { auth } from "@/firebase";
+
 const BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
 const AUTH_PATHS = [
@@ -12,8 +14,23 @@ const AUTH_PATHS = [
 const isAuthPath = (path = "") =>
   AUTH_PATHS.some((authPath) => path.startsWith(authPath));
 
+export async function getAuthToken() {
+  if (auth?.currentUser) {
+    try {
+      const idToken = await auth.currentUser.getIdToken();
+      if (idToken) {
+        localStorage.setItem("token", idToken);
+        return idToken;
+      }
+    } catch (e) {
+      console.warn("Could not retrieve fresh Firebase ID token:", e);
+    }
+  }
+  return localStorage.getItem("token");
+}
+
 async function request(path, options = {}) {
-  const token = localStorage.getItem("token");
+  const token = await getAuthToken();
   const headers = new Headers(options.headers);
 
   if (token) {

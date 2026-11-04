@@ -1,17 +1,11 @@
-import mongoose from "mongoose";
-import Notification from "../models/Notification.js";
+import notificationRepository from "../repositories/notificationRepository.js";
 
 export const getNotifications = async (req, res, next) => {
   try {
+    const currentUid = (req.user.uid || req.user._id).toString();
     const [notifications, unreadCount] = await Promise.all([
-      Notification.find({ user: req.user._id })
-        .sort({ createdAt: -1 })
-        .limit(50)
-        .lean(),
-      Notification.countDocuments({
-        user: req.user._id,
-        isRead: false,
-      }),
+      notificationRepository.findByUser(currentUid, 50),
+      notificationRepository.countUnread(currentUid),
     ]);
     res.json({ notifications, unreadCount });
   } catch (error) {
@@ -22,17 +16,14 @@ export const getNotifications = async (req, res, next) => {
 export const markNotificationRead = async (req, res, next) => {
   try {
     const notificationId = req.params.id || req.params.notificationId;
+    const currentUid = (req.user.uid || req.user._id).toString();
 
-    if (!mongoose.Types.ObjectId.isValid(notificationId)) {
+    if (!notificationId) {
       res.status(400);
-      throw new Error("Invalid notification ID format");
+      throw new Error("Notification ID is required");
     }
 
-    const notification = await Notification.findOneAndUpdate(
-      { _id: notificationId, user: req.user._id },
-      { $set: { isRead: true } },
-      { new: true }
-    );
+    const notification = await notificationRepository.markRead(notificationId, currentUid);
 
     if (!notification) {
       res.status(404);
@@ -47,10 +38,8 @@ export const markNotificationRead = async (req, res, next) => {
 
 export const markAllNotificationsRead = async (req, res, next) => {
   try {
-    await Notification.updateMany(
-      { user: req.user._id, isRead: false },
-      { $set: { isRead: true } }
-    );
+    const currentUid = (req.user.uid || req.user._id).toString();
+    await notificationRepository.markAllRead(currentUid);
     res.json({ message: "Notifications marked as read" });
   } catch (error) {
     next(error);

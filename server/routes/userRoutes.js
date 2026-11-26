@@ -7,11 +7,11 @@ import {
   searchUsers,
   getSavedProfiles,
   toggleSaveProfile,
-} from "../controllers/users.js";
-import { updateProfile, getProfile } from "../controllers/profile.js";
+} from "../controllers/userController.js";
+import { updateProfile, getProfile } from "../controllers/profileController.js";
 import { protect } from "../middleware/auth.js";
 import validate from "../middleware/validate.js";
-import { updateProfileSchema } from "../validators/profile.js";
+import { updateProfileSchema } from "../validators/profileValidator.js";
 
 const router = express.Router();
 

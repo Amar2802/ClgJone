@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
-import { useToast } from "@/hooks/use-toast";
+import { useToast } from "@/hooks/useToast";
 import {
   useUsersQuery,
   useConnectionsQuery,
@@ -51,7 +51,7 @@ import { ProfileCompletionCard } from "@/components/ProfileCompletionCard";
 import { MatchCard } from "@/components/MatchCard";
 import { EventCard } from "@/components/EventCard";
 import { DashboardSkeleton } from "@/components/LoadingSkeleton";
-import { calcMatch, getInitials, getConnectionStatus } from "@/utils/utils";
+import { calcMatch, getInitials, getConnectionStatus } from "@/utils/helpers";
 
 const getTraits = (profile) =>
   [profile.sleep_schedule, profile.cleanliness, profile.study_habits].filter(Boolean);

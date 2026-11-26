@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/services/api";
-import { useToast } from "@/hooks/use-toast";
+import { useToast } from "@/hooks/useToast";
 import { useCommunitiesQuery, QUERY_KEYS } from "@/hooks/useAppData";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -36,63 +36,6 @@ const categories = [
   { id: "events", label: "Events & Meetups", icon: Calendar },
 ];
 
-const sampleDefaultCommunities = [
-  {
-    _id: "seed_coding",
-    name: "Web & Systems Builders Club",
-    category: "Coding & Tech",
-    description: "Collaborative projects, open-source building, hackathons, and mock technical interview sessions.",
-    memberCount: 142,
-    isMember: false,
-    college: "Campus Open Hub",
-  },
-  {
-    _id: "seed_sports",
-    name: "Campus Football & Futsal League",
-    category: "Sports & Fitness",
-    description: "Weekly friendly matches, weekend turf bookings, and inter-college tournaments.",
-    memberCount: 88,
-    isMember: false,
-    college: "Delhi / NCR Campuses",
-  },
-  {
-    _id: "seed_music",
-    name: "Acoustic Jam & Indie Artists",
-    category: "Music & Performing Arts",
-    description: "Jam sessions on campus lawns, open mics, songwriting collabs, and band formations.",
-    memberCount: 64,
-    isMember: false,
-    college: "All Campuses",
-  },
-  {
-    _id: "seed_gaming",
-    name: "Valorant & BGMI Campus Squads",
-    category: "Gaming & Esports",
-    description: "Custom scrims, competitive college leaderboards, and casual gaming nights.",
-    memberCount: 110,
-    isMember: false,
-    college: "Open Community",
-  },
-  {
-    _id: "seed_photo",
-    name: "Campus Photowalks & Visual Storytelling",
-    category: "Photography & Design",
-    description: "Weekend photo outings, Adobe Lightroom editing circles, and design critiques.",
-    memberCount: 53,
-    isMember: false,
-    college: "Creative Collective",
-  },
-  {
-    _id: "seed_startup",
-    name: "Student Founders & Product Builders",
-    category: "Entrepreneurship & Startups",
-    description: "Pitch practice, co-founder discovery, grant applications, and early product feedback.",
-    memberCount: 97,
-    isMember: false,
-    college: "Cross-University",
-  },
-];
-
 const Communities = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -100,46 +43,18 @@ const Communities = () => {
 
   const { data: serverCommunities, isLoading, refetch } = useCommunitiesQuery();
 
-  const [localSeedOverrides, setLocalSeedOverrides] = useState({});
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState(null);
 
-  const rawCommunities = useMemo(() => {
-    if (serverCommunities && serverCommunities.length > 0) {
-      return serverCommunities;
-    }
-    return sampleDefaultCommunities;
-  }, [serverCommunities]);
-
   const communities = useMemo(() => {
-    return rawCommunities.map((c) => {
-      if (localSeedOverrides[c._id]) {
-        return { ...c, ...localSeedOverrides[c._id] };
-      }
-      return c;
-    });
-  }, [rawCommunities, localSeedOverrides]);
+    return Array.isArray(serverCommunities) ? serverCommunities : [];
+  }, [serverCommunities]);
 
   const handleJoinToggle = async (community) => {
     try {
       setActionLoadingId(community._id);
-      if (community._id.startsWith("seed_")) {
-        // Local state toggle for seed items
-        setLocalSeedOverrides((prev) => ({
-          ...prev,
-          [community._id]: {
-            isMember: !community.isMember,
-            memberCount: community.isMember ? (community.memberCount || 1) - 1 : (community.memberCount || 0) + 1,
-          },
-        }));
-        toast({
-          title: community.isMember ? "Left Community" : "Joined Community!",
-          description: `You are ${community.isMember ? "no longer in" : "now a member of"} ${community.name}.`,
-        });
-        return;
-      }
 
       if (community.isMember) {
         await api.post(`/api/communities/${community._id}/leave`);

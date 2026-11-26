@@ -11,7 +11,7 @@ import {
   onSnapshot,
   serverTimestamp,
 } from "firebase/firestore";
-import { db } from "@/firebase";
+import { db } from "@/config/firebase";
 import { getOrCreatePersonalChat } from "./chats";
 
 const COLLECTION_NAME = "connection_requests";

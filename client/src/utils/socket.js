@@ -1,8 +1,21 @@
 import { io } from "socket.io-client";
+import { auth } from "@/config/firebase";
 
 const SOCKET_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 let socket = null;
 let currentUserId = null;
+
+const getSocketToken = async () => {
+  if (auth?.currentUser) {
+    try {
+      const token = await auth.currentUser.getIdToken();
+      if (token) return token;
+    } catch {
+      // Fall back to localStorage token
+    }
+  }
+  return localStorage.getItem("token") || "";
+};
 
 export const initiateSocketConnection = (userId) => {
   currentUserId = userId;
@@ -17,6 +30,10 @@ export const initiateSocketConnection = (userId) => {
     reconnection: true,
     reconnectionAttempts: 10,
     reconnectionDelay: 1000,
+    auth: async (cb) => {
+      const token = await getSocketToken();
+      cb({ token });
+    },
   });
 
   socket.on("connect", () => {

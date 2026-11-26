@@ -4,7 +4,6 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/context/AuthContext";
-import { GoogleOAuthProvider } from "@react-oauth/google";
 import { ThemeProvider } from "next-themes";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import Landing from "./pages/Landing";
@@ -37,9 +36,7 @@ const queryClient = new QueryClient({
     },
   },
 });
-const googleClientId = process.env.REACT_APP_GOOGLE_CLIENT_ID || "";
 const App = () => <ErrorBoundary>
-    <GoogleOAuthProvider clientId={googleClientId}>
       {/* @ts-ignore */}
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
         <QueryClientProvider client={queryClient}>
@@ -72,6 +69,5 @@ const App = () => <ErrorBoundary>
           </AuthProvider>
         </QueryClientProvider>
       </ThemeProvider>
-    </GoogleOAuthProvider>
   </ErrorBoundary>;
 export default App;

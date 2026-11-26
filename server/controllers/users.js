@@ -1,169 +1,160 @@
-import userRepository from "../repositories/userRepository.js";
-import logger from "../utils/logger.js";
+import { getFirestoreDb, FieldValue } from "../config/firebaseAdmin.js";
+import { docToObj, sanitizeUser, batchGetUsersMap } from "../utils/firestoreHelpers.js";
 import { calculateCompletion } from "./profile.js";
+import logger from "../utils/logger.js";
 
-// @desc    Get current user profile
-// @route   GET /api/users/me
-// @access  Private
 export const getMe = async (req, res, next) => {
   try {
-    const currentUid = req.user.uid || req.user._id;
-    const user = await userRepository.findById(currentUid);
-    if (user) {
-      const userObj = { ...user };
-      userObj.completionPercentage = calculateCompletion(user);
-      res.json(userObj);
-    } else {
+    const db = getFirestoreDb();
+    const userDoc = await db.collection("users").doc(req.user.uid).get();
+    if (!userDoc.exists) {
       res.status(404);
       throw new Error("User not found");
     }
+    const userObj = sanitizeUser(docToObj(userDoc));
+    userObj.completionPercentage = calculateCompletion(userObj);
+    res.json(userObj);
   } catch (error) {
     next(error);
   }
 };
 
-// @desc    Get all users except current user
-// @route   GET /api/users
-// @access  Private
 export const getUsers = async (req, res, next) => {
   try {
-    const currentUid = req.user.uid || req.user._id;
-    const users = await userRepository.findAll({ excludeUid: currentUid, limit: 100 });
+    const db = getFirestoreDb();
+    const limit = Math.min(parseInt(req.query.limit, 10) || 100, 200);
+    const snap = await db.collection("users").limit(limit).get();
+
+    const users = snap.docs
+      .filter((doc) => doc.id !== req.user.uid)
+      .map((doc) => sanitizeUser(docToObj(doc)))
+      .filter((u) => u.privacySettings?.publicProfileVisibility !== false);
+
     res.json(users);
   } catch (error) {
     next(error);
   }
 };
 
-// @desc    Search users by name or college
-// @route   GET /api/users/search?q=
-// @access  Private
 export const searchUsers = async (req, res, next) => {
   try {
-    const query = String(req.query.q || "").trim();
+    const query = String(req.query.q || "").trim().toLowerCase();
     if (!query) {
-      res.json([]);
-      return;
+      return res.json([]);
     }
 
-    const currentUid = req.user.uid || req.user._id;
-    const users = await userRepository.search(query, currentUid);
-    res.json(users.slice(0, 20));
+    const db = getFirestoreDb();
+    const snap = await db.collection("users").limit(200).get();
+
+    const matches = snap.docs
+      .filter((doc) => doc.id !== req.user.uid)
+      .map((doc) => sanitizeUser(docToObj(doc)))
+      .filter((u) => {
+        const name = (u.name || "").toLowerCase();
+        const college = (u.profile?.college || "").toLowerCase();
+        const course = (u.profile?.course || "").toLowerCase();
+        return name.includes(query) || college.includes(query) || course.includes(query);
+      })
+      .slice(0, 20);
+
+    res.json(matches);
   } catch (error) {
     next(error);
   }
 };
 
-// @desc    Get study buddies (users at the same college)
-// @route   GET /api/users/study-buddies
-// @access  Private
 export const getStudyBuddies = async (req, res, next) => {
   try {
-    const currentUid = req.user.uid || req.user._id;
-    const college = (req.user.profile?.college || req.user.college || "").trim().toLowerCase();
+    const college = (req.user.profile?.college || "").trim();
     if (!college) {
       res.status(400);
       throw new Error("Please complete your profile college details first");
     }
 
-    const all = await userRepository.findAll({ excludeUid: currentUid, limit: 100 });
-    const matching = all.filter((u) => {
-      const uCollege = (u.profile?.college || u.college || "").trim().toLowerCase();
-      return uCollege && uCollege === college;
-    });
+    const db = getFirestoreDb();
+    const snap = await db.collection("users").limit(200).get();
+    const target = college.toLowerCase();
 
-    res.json(matching);
+    const users = snap.docs
+      .filter((doc) => doc.id !== req.user.uid)
+      .map((doc) => sanitizeUser(docToObj(doc)))
+      .filter((u) => (u.profile?.college || "").trim().toLowerCase() === target);
+
+    res.json(users);
   } catch (error) {
     next(error);
   }
 };
 
-// @desc    Get specific user profile by ID
-// @route   GET /api/users/:userId
-// @access  Private
 export const getUserById = async (req, res, next) => {
   try {
     const { userId } = req.params;
-    if (!userId) {
+    if (!userId || !userId.trim()) {
       res.status(400);
-      throw new Error("User ID is required");
+      throw new Error("Invalid user ID");
     }
 
-    const user = await userRepository.findById(userId);
-    if (user) {
-      res.json(user);
-    } else {
+    const db = getFirestoreDb();
+    const doc = await db.collection("users").doc(userId).get();
+    if (!doc.exists) {
       res.status(404);
       throw new Error("User not found");
     }
+
+    res.json(sanitizeUser(docToObj(doc)));
   } catch (error) {
     next(error);
   }
 };
 
-// @desc    Toggle saving a profile bookmark
-// @route   POST /api/users/:userId/save
-// @access  Private
 export const toggleSaveProfile = async (req, res, next) => {
   try {
     const { userId } = req.params;
-    const currentUid = (req.user.uid || req.user._id).toString();
+    const currentUserId = req.user.uid;
 
-    if (!userId) {
+    if (!userId || !userId.trim()) {
       res.status(400);
-      throw new Error("Target user ID is required");
+      throw new Error("Invalid user ID");
     }
-
-    if (userId.toString() === currentUid) {
+    if (userId === currentUserId) {
       res.status(400);
       throw new Error("You cannot save your own profile");
     }
 
-    const currentUser = await userRepository.findById(currentUid);
-    if (!currentUser) {
-      res.status(404);
-      throw new Error("Current user not found");
-    }
+    const db = getFirestoreDb();
+    const userRef = db.collection("users").doc(currentUserId);
+    const userDoc = await userRef.get();
+    const currentUser = docToObj(userDoc);
+    const savedProfiles = Array.isArray(currentUser?.savedProfiles) ? currentUser.savedProfiles : [];
 
-    const savedProfiles = Array.isArray(currentUser.savedProfiles) ? [...currentUser.savedProfiles] : [];
-    const targetStr = userId.toString();
-    const isAlreadySaved = savedProfiles.includes(targetStr);
+    const isAlreadySaved = savedProfiles.includes(userId);
+    const nextSaved = isAlreadySaved
+      ? savedProfiles.filter((id) => id !== userId)
+      : [...savedProfiles, userId];
 
-    let updatedSaved;
-    if (isAlreadySaved) {
-      updatedSaved = savedProfiles.filter((id) => id !== targetStr);
-    } else {
-      updatedSaved = [...savedProfiles, targetStr];
-    }
+    await userRef.update({
+      savedProfiles: nextSaved,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
 
-    await userRepository.update(currentUid, { savedProfiles: updatedSaved });
-    logger.info(`User ${currentUid} toggled save for profile ${targetStr}. Saved: ${!isAlreadySaved}`);
-
+    logger.info(`User ${currentUserId} toggled save for profile ${userId}. Saved: ${!isAlreadySaved}`);
     res.json({
       saved: !isAlreadySaved,
-      savedProfiles: updatedSaved,
+      savedProfiles: nextSaved,
     });
   } catch (error) {
     next(error);
   }
 };
 
-// @desc    Get all saved profiles for current user
-// @route   GET /api/users/saved
-// @access  Private
 export const getSavedProfiles = async (req, res, next) => {
   try {
-    const currentUid = req.user.uid || req.user._id;
-    const currentUser = await userRepository.findById(currentUid);
-    const savedIds = currentUser?.savedProfiles || [];
-
-    const profiles = [];
-    for (const sId of savedIds) {
-      const p = await userRepository.findById(sId);
-      if (p) profiles.push(p);
-    }
-
-    res.json(profiles);
+    const db = getFirestoreDb();
+    const userDoc = await db.collection("users").doc(req.user.uid).get();
+    const savedIds = userDoc.exists ? userDoc.data()?.savedProfiles || [] : [];
+    const usersMap = await batchGetUsersMap(savedIds, db);
+    const savedUsers = savedIds.map((id) => usersMap.get(id)).filter(Boolean);
+    res.json(savedUsers);
   } catch (error) {
     next(error);
   }

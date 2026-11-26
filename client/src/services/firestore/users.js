@@ -6,7 +6,7 @@ import {
   onSnapshot,
   serverTimestamp,
 } from "firebase/firestore";
-import { db } from "@/firebase";
+import { db } from "@/config/firebase";
 
 /**
  * Normalizes a Firestore user document into the shape expected by both

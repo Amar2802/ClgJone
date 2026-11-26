@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cn } from "@/utils/utils";
+import { cn } from "@/utils/helpers";
 const Input = React.forwardRef(({
   className,
   type,

@@ -1,6 +1,6 @@
 import request from "supertest";
 import { createMockFirestore, installFirebaseTestMocks } from "./helpers/mockFirebase.js";
-import { _clearStatsCache } from "../controllers/stats.js";
+import { _clearStatsCache } from "../controllers/statsController.js";
 
 const mockDb = createMockFirestore();
 const tokenMap = {

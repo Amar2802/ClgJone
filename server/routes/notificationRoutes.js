@@ -3,7 +3,7 @@ import {
   getNotifications,
   markAllNotificationsRead,
   markNotificationRead,
-} from "../controllers/notifications.js";
+} from "../controllers/notificationController.js";
 import { protect } from "../middleware/auth.js";
 
 const router = express.Router();

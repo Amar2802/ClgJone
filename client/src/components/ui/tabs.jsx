@@ -1,6 +1,6 @@
 import * as React from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
-import { cn } from "@/utils/utils";
+import { cn } from "@/utils/helpers";
 const Tabs = TabsPrimitive.Root;
 const TabsList = React.forwardRef(({
   className,

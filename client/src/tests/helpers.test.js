@@ -1,4 +1,4 @@
-import { cn, getInitials, calcMatch, getConnectionStatus } from "@/utils/utils";
+import { cn, getInitials, calcMatch, getConnectionStatus } from "@/utils/helpers";
 
 describe("utils", () => {
   describe("cn", () => {

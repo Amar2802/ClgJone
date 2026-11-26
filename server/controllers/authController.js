@@ -1,6 +1,6 @@
 import { getFirestoreDb, FieldValue } from "../config/firebaseAdmin.js";
 import { docToObj, sanitizeUser } from "../utils/firestoreHelpers.js";
-import { calculateCompletion } from "./profile.js";
+import { calculateCompletion } from "./profileController.js";
 import logger from "../utils/logger.js";
 
 const buildDefaultUserDoc = ({ uid, email, name, photoURL, phone }) => ({

@@ -165,13 +165,14 @@ export const deleteCommunity = async (req, res, next) => {
       throw new Error("Only the community creator can delete this community");
     }
 
-    await commRef.delete();
-
-    const msgSnap = await db
-      .collection("messages")
-      .where("chatType", "==", "community")
-      .where("roomId", "==", req.params.id)
-      .get();
+    const [, msgSnap] = await Promise.all([
+      commRef.delete(),
+      db
+        .collection("messages")
+        .where("chatType", "==", "community")
+        .where("roomId", "==", req.params.id)
+        .get(),
+    ]);
 
     if (!msgSnap.empty) {
       const batch = db.batch();

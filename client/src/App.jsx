@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -6,22 +7,29 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/context/AuthContext";
 import { ThemeProvider } from "next-themes";
 import ErrorBoundary from "@/components/ErrorBoundary";
-import Landing from "./pages/Landing";
-import Login from "./pages/Login";
-import Signup from "./pages/Signup";
-import ProfileSetup from "./pages/ProfileSetup";
-import Dashboard from "./pages/Dashboard";
-import Chat from "./pages/Chat";
-import Profile from "./pages/Profile";
-import EditProfile from "./pages/EditProfile";
-import AccountSettings from "./pages/AccountSettings";
-import PrivacySettings from "./pages/PrivacySettings";
-import NotFound from "./pages/NotFound";
-import ForgotPassword from "./pages/ForgotPassword";
-import Discover from "./pages/Discover";
-import Roommates from "./pages/Roommates";
-import Communities from "./pages/Communities";
 import AppShell from "./components/AppShell";
+
+const Landing = lazy(() => import("./pages/Landing"));
+const Login = lazy(() => import("./pages/Login"));
+const Signup = lazy(() => import("./pages/Signup"));
+const ProfileSetup = lazy(() => import("./pages/ProfileSetup"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Chat = lazy(() => import("./pages/Chat"));
+const Profile = lazy(() => import("./pages/Profile"));
+const EditProfile = lazy(() => import("./pages/EditProfile"));
+const AccountSettings = lazy(() => import("./pages/AccountSettings"));
+const PrivacySettings = lazy(() => import("./pages/PrivacySettings"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const Discover = lazy(() => import("./pages/Discover"));
+const Roommates = lazy(() => import("./pages/Roommates"));
+const Communities = lazy(() => import("./pages/Communities"));
+
+const PageLoader = () => (
+  <div className="min-h-screen flex items-center justify-center bg-background">
+    <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+  </div>
+);
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -45,25 +53,27 @@ const App = () => <ErrorBoundary>
               <Toaster />
               <Sonner />
               <BrowserRouter>
-                <Routes>
-                  <Route path="/" element={<Landing />} />
-                  <Route path="/login" element={<Login />} />
-                  <Route path="/signup" element={<Signup />} />
-                  <Route path="/profile-setup" element={<ProfileSetup />} />
-                  <Route path="/forgot-password" element={<ForgotPassword />} />
-                  <Route element={<AppShell />}>
-                    <Route path="/dashboard" element={<Dashboard />} />
-                    <Route path="/discover" element={<Discover />} />
-                    <Route path="/roommates" element={<Roommates />} />
-                    <Route path="/communities" element={<Communities />} />
-                    <Route path="/chat" element={<Chat />} />
-                    <Route path="/profile" element={<Profile />} />
-                    <Route path="/edit-profile" element={<EditProfile />} />
-                    <Route path="/account-settings" element={<AccountSettings />} />
-                    <Route path="/privacy-settings" element={<PrivacySettings />} />
-                  </Route>
-                  <Route path="*" element={<NotFound />} />
-                </Routes>
+                <Suspense fallback={<PageLoader />}>
+                  <Routes>
+                    <Route path="/" element={<Landing />} />
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/signup" element={<Signup />} />
+                    <Route path="/profile-setup" element={<ProfileSetup />} />
+                    <Route path="/forgot-password" element={<ForgotPassword />} />
+                    <Route element={<AppShell />}>
+                      <Route path="/dashboard" element={<Dashboard />} />
+                      <Route path="/discover" element={<Discover />} />
+                      <Route path="/roommates" element={<Roommates />} />
+                      <Route path="/communities" element={<Communities />} />
+                      <Route path="/chat" element={<Chat />} />
+                      <Route path="/profile" element={<Profile />} />
+                      <Route path="/edit-profile" element={<EditProfile />} />
+                      <Route path="/account-settings" element={<AccountSettings />} />
+                      <Route path="/privacy-settings" element={<PrivacySettings />} />
+                    </Route>
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+                </Suspense>
               </BrowserRouter>
             </TooltipProvider>
           </AuthProvider>

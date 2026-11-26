@@ -92,16 +92,14 @@ export const sendConnectionRequest = async (req, res, next) => {
     }
 
     const db = getFirestoreDb();
-    const recipientDoc = await db.collection("users").doc(recipientId).get();
+    const [recipientDoc, existingSnap] = await Promise.all([
+      db.collection("users").doc(recipientId).get(),
+      db.collection("connections").where("participants", "array-contains", requesterId).get(),
+    ]);
     if (!recipientDoc.exists) {
       res.status(404);
       throw new Error("Target user not found");
     }
-
-    const existingSnap = await db
-      .collection("connections")
-      .where("participants", "array-contains", requesterId)
-      .get();
 
     const existingDoc = existingSnap.docs.find((d) => {
       const data = d.data();

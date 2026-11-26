@@ -1,8 +1,5 @@
-import userRepository from "../repositories/userRepository.js";
-import connectionRepository from "../repositories/connectionRepository.js";
-import communityRepository from "../repositories/communityRepository.js";
+import { getFirestoreDb } from "../config/firebaseAdmin.js";
 
-// In-memory cache for high-traffic platform stats (30-second TTL)
 let statsCache = {
   data: null,
   timestamp: 0,
@@ -13,9 +10,6 @@ export const _clearStatsCache = () => {
   statsCache = { data: null, timestamp: 0 };
 };
 
-// @desc    Get aggregated platform statistics for dashboard/landing
-// @route   GET /api/stats
-// @access  Public
 export const getPlatformStats = async (req, res, next) => {
   try {
     const now = Date.now();
@@ -27,24 +21,35 @@ export const getPlatformStats = async (req, res, next) => {
       return res.json(statsCache.data);
     }
 
-    const [verifiedStudents, uniqueCampuses, roommateMatches, campusClubs] = await Promise.all([
-      userRepository.count({ verificationStatus: "verified" }),
-      userRepository.distinctColleges(),
-      connectionRepository.count({ status: "accepted" }),
-      communityRepository.count(),
+    const db = getFirestoreDb();
+    const [usersSnap, acceptedConnSnap, communitiesSnap] = await Promise.all([
+      db.collection("users").get(),
+      db.collection("connections").where("status", "==", "accepted").get(),
+      db.collection("communities").get(),
     ]);
 
-    const activeCampusesList = (uniqueCampuses || []).filter(
-      (c) => typeof c === "string" && c.trim().length > 0
-    );
+    let verifiedStudents = 0;
+    const campusSet = new Set();
 
+    usersSnap.docs.forEach((doc) => {
+      const data = doc.data() || {};
+      if (data.verificationStatus === "verified") {
+        verifiedStudents += 1;
+      }
+      const college = (data.profile?.college || "").trim();
+      if (college) {
+        campusSet.add(college);
+      }
+    });
+
+    const activeCampusesCount = campusSet.size;
     const statsData = {
-      verifiedStudents: verifiedStudents || 0,
-      activeCampuses: activeCampusesList.length,
-      partnerCampuses: activeCampusesList.length > 0 ? `${activeCampusesList.length} Active` : "Coming soon",
-      partnerCampusesLabel: activeCampusesList.length > 0 ? "Active Campuses" : "Partner Campuses",
-      roommateMatches: roommateMatches || 0,
-      campusClubs: campusClubs || 0,
+      verifiedStudents,
+      activeCampuses: activeCampusesCount,
+      partnerCampuses: activeCampusesCount > 0 ? `${activeCampusesCount} Active` : "Coming soon",
+      partnerCampusesLabel: activeCampusesCount > 0 ? "Active Campuses" : "Partner Campuses",
+      roommateMatches: acceptedConnSnap.size,
+      campusClubs: communitiesSnap.size,
     };
 
     statsCache = {

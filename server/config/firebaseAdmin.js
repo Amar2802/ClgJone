@@ -1,112 +1,110 @@
-import adminModule from "firebase-admin";
+import admin from "firebase-admin";
+import { FieldValue as AdminFieldValue, Timestamp as AdminTimestamp } from "firebase-admin/firestore";
 import logger from "../utils/logger.js";
 
-const admin = adminModule?.default || adminModule || {};
+let initialized = false;
+let testOverrides = null;
 
-let firebaseApp = null;
-let firestoreDb = null;
-let firebaseAuth = null;
+export const __setFirebaseTestOverrides = (overrides) => {
+  testOverrides = overrides;
+};
 
-const initializeFirebaseAdmin = () => {
-  const apps = Array.isArray(admin.apps) ? admin.apps : (admin?.default?.apps || []);
-  if (apps.length > 0) {
-    firebaseApp = typeof admin.app === "function" ? admin.app() : admin?.default?.app?.();
-    firestoreDb = typeof admin.firestore === "function" ? admin.firestore() : admin?.default?.firestore?.();
-    firebaseAuth = typeof admin.auth === "function" ? admin.auth() : admin?.default?.auth?.();
-    return { admin, firebaseApp, firestoreDb, firebaseAuth };
+const parseServiceAccountFromEnv = () => {
+  const rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (rawJson) {
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (parsed.private_key) {
+        parsed.private_key = parsed.private_key.replace(/\\n/g, "\n");
+      }
+      return parsed;
+    } catch (err) {
+      logger.error(`Invalid FIREBASE_SERVICE_ACCOUNT_JSON: ${err.message}`);
+    }
+  }
+
+  const projectId = process.env.FIREBASE_PROJECT_ID;
+  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+  const privateKey = process.env.FIREBASE_PRIVATE_KEY;
+
+  if (projectId && clientEmail && privateKey) {
+    return {
+      projectId,
+      clientEmail,
+      privateKey: privateKey.replace(/\\n/g, "\n"),
+    };
+  }
+
+  return null;
+};
+
+export const initFirebaseAdmin = () => {
+  if (initialized || admin.apps.length > 0) {
+    initialized = true;
+    return admin.app();
   }
 
   const projectId = process.env.FIREBASE_PROJECT_ID || "clgjone";
-  const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  const serviceAccount = parseServiceAccountFromEnv();
 
-  try {
-    const initializeAppFn = typeof admin.initializeApp === "function"
-      ? admin.initializeApp.bind(admin)
-      : admin?.default?.initializeApp?.bind(admin.default);
-
-    const credentialCertFn = admin?.credential?.cert || admin?.default?.credential?.cert;
-    const credentialAppDefaultFn = admin?.credential?.applicationDefault || admin?.default?.credential?.applicationDefault;
-
-    if (initializeAppFn) {
-      if (serviceAccountJson && credentialCertFn) {
-        const parsed = typeof serviceAccountJson === "string" ? JSON.parse(serviceAccountJson) : serviceAccountJson;
-        firebaseApp = initializeAppFn({
-          credential: credentialCertFn(parsed),
-          projectId: parsed.project_id || projectId,
-        });
-        logger.info("Firebase Admin initialized via service account credentials.");
-      } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS && credentialAppDefaultFn) {
-        firebaseApp = initializeAppFn({
-          credential: credentialAppDefaultFn(),
-          projectId,
-        });
-        logger.info("Firebase Admin initialized via Application Default Credentials.");
-      } else {
-        firebaseApp = initializeAppFn({
-          projectId,
-        });
-        logger.info(`Firebase Admin initialized with project ID: ${projectId}`);
-      }
-    }
-  } catch (error) {
-    logger.warn(`Firebase Admin default initialization: ${error.message}`);
-    try {
-      const initializeAppFn = typeof admin.initializeApp === "function"
-        ? admin.initializeApp.bind(admin)
-        : admin?.default?.initializeApp?.bind(admin.default);
-      if (initializeAppFn) {
-        firebaseApp = initializeAppFn({ projectId });
-      }
-    } catch (e) {
-      logger.error(`Failed to initialize Firebase Admin fallback: ${e.message}`);
-    }
+  if (serviceAccount) {
+    const app = admin.initializeApp({
+      credential: admin.credential.cert(serviceAccount),
+      projectId: serviceAccount.project_id || serviceAccount.projectId || projectId,
+      storageBucket: process.env.FIREBASE_STORAGE_BUCKET || `${projectId}.firebasestorage.app`,
+    });
+    initialized = true;
+    logger.info(`Firebase Admin initialized with service account for project: ${projectId}`);
+    return app;
   }
 
-  try {
-    firestoreDb = typeof admin.firestore === "function" ? admin.firestore() : admin?.default?.firestore?.();
-    firebaseAuth = typeof admin.auth === "function" ? admin.auth() : admin?.default?.auth?.();
-  } catch (e) {
-    logger.warn(`Could not attach firestore/auth references: ${e.message}`);
+  if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+    const app = admin.initializeApp({
+      credential: admin.credential.applicationDefault(),
+      projectId,
+      storageBucket: process.env.FIREBASE_STORAGE_BUCKET || `${projectId}.firebasestorage.app`,
+    });
+    initialized = true;
+    logger.info(`Firebase Admin initialized with ADC for project: ${projectId}`);
+    return app;
   }
 
-  // Ensure safe fallback structures for unit tests and local sandboxes
-  if (!firebaseAuth) {
-    firebaseAuth = {
-      verifyIdToken: async () => {
-        throw new Error("Firebase Auth not initialized");
-      },
-      getUserByEmail: async () => null,
-      createUser: async () => ({ uid: `fb_${Date.now()}` }),
-      createCustomToken: async (uid) => `custom_token_${uid}`,
-    };
+  if (process.env.NODE_ENV === "test") {
+    return null;
   }
 
-  if (!firestoreDb) {
-    firestoreDb = {
-      collection: () => ({
-        doc: () => ({
-          get: async () => ({ exists: false, data: () => ({}) }),
-          set: async () => {},
-          update: async () => {},
-          collection: () => ({
-            add: async () => ({ id: `doc_${Date.now()}` }),
-          }),
-        }),
-        add: async () => ({ id: `doc_${Date.now()}` }),
-        where: () => ({
-          get: async () => ({ empty: true, docs: [] }),
-          where: () => ({
-            get: async () => ({ empty: true, docs: [] }),
-          }),
-        }),
-      }),
-    };
-  }
-
-  return { admin, firebaseApp, firestoreDb, firebaseAuth };
+  logger.warn(
+    "Firebase Admin credentials not found in environment. Set FIREBASE_SERVICE_ACCOUNT_JSON or FIREBASE_PROJECT_ID/FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY."
+  );
+  const app = admin.initializeApp({ projectId });
+  initialized = true;
+  return app;
 };
 
-const instances = initializeFirebaseAdmin();
+export const getAdminAuth = () => {
+  if (testOverrides?.auth) {
+    return testOverrides.auth;
+  }
+  const app = initFirebaseAdmin();
+  if (!app) {
+    throw new Error("Firebase Admin is not initialized");
+  }
+  return admin.auth(app);
+};
 
-export { admin, firebaseApp, firestoreDb, firebaseAuth };
+export const getFirestoreDb = () => {
+  if (testOverrides?.db) {
+    return testOverrides.db;
+  }
+  const app = initFirebaseAdmin();
+  if (!app) {
+    throw new Error("Firebase Admin is not initialized");
+  }
+  return admin.firestore(app);
+};
+
+export const FieldValue = admin.firestore?.FieldValue || AdminFieldValue;
+export const Timestamp = admin.firestore?.Timestamp || AdminTimestamp;
+
+export { admin };
 export default admin;

@@ -4,8 +4,9 @@ import http from "http";
 import { Server } from "socket.io";
 import cors from "cors";
 import helmet from "helmet";
+import { initFirebaseAdmin, getFirestoreDb } from "./config/firebaseAdmin.js";
+import { verifyFirebaseToken } from "./middleware/auth.js";
 import logger from "./utils/logger.js";
-import "./config/firebaseAdmin.js";
 import { notFound, errorHandler } from "./middleware/errorHandler.js";
 import { authLimiter, apiLimiter } from "./middleware/rateLimiter.js";
 import authRoutes from "./routes/auth.js";
@@ -18,13 +19,15 @@ import communityRoutes from "./routes/community.js";
 import connectionRoutes from "./routes/connections.js";
 import statsRoutes from "./routes/stats.js";
 
+if (process.env.NODE_ENV !== "test") {
+  initFirebaseAdmin();
+}
+
 const app = express();
 const server = http.createServer(app);
 
-// Security Headers middleware
 app.use(helmet());
 
-// CORS configuration
 const rawOrigins = [
   process.env.CLIENT_URL,
   "https://clgjone-client.vercel.app",
@@ -62,7 +65,6 @@ app.use(
 
 app.use(express.json({ limit: "25mb" }));
 
-// Socket.io integration
 const io = new Server(server, {
   pingTimeout: 60000,
   cors: {
@@ -78,70 +80,119 @@ const io = new Server(server, {
   },
 });
 
+io.use(async (socket, next) => {
+  try {
+    const authToken =
+      socket.handshake.auth?.token ||
+      (socket.handshake.headers?.authorization?.startsWith("Bearer ")
+        ? socket.handshake.headers.authorization.split(" ")[1]
+        : null);
+
+    if (!authToken) {
+      return next(new Error("Authentication token required"));
+    }
+
+    const decoded = await verifyFirebaseToken(authToken);
+    socket.userId = decoded.uid;
+    return next();
+  } catch (err) {
+    logger.warn(`Socket authentication failed: ${err.message}`);
+    return next(new Error("Invalid authentication token"));
+  }
+});
+
 const userSockets = {};
 
 io.on("connection", (socket) => {
-  logger.info(`Socket connected: ${socket.id}`);
+  const authenticatedUid = socket.userId;
+  if (authenticatedUid) {
+    socket.join(authenticatedUid);
+    userSockets[authenticatedUid] = socket.id;
+  }
+  logger.info(`Socket connected: ${socket.id} (uid: ${authenticatedUid})`);
 
-  socket.on("setup", (userId) => {
-    socket.join(userId);
-    userSockets[userId] = socket.id;
-    logger.info(`User ${userId} joined room and mapped to socket ${socket.id}`);
-    socket.emit("connected");
+  socket.on("setup", () => {
+    if (authenticatedUid) {
+      socket.join(authenticatedUid);
+      userSockets[authenticatedUid] = socket.id;
+      socket.emit("connected");
+    }
   });
 
-  socket.on("join_community", (roomId) => {
-    if (roomId) {
+  socket.on("join_community", async (roomId) => {
+    if (!roomId || !authenticatedUid) return;
+    try {
+      const db = getFirestoreDb();
+      const commDoc = await db.collection("communities").doc(String(roomId)).get();
+      if (commDoc.exists) {
+        const members = commDoc.data()?.members || [];
+        if (!members.includes(authenticatedUid)) {
+          logger.warn(`Unauthorized community join attempt by ${authenticatedUid} for ${roomId}`);
+          return;
+        }
+      }
       socket.join(`community:${roomId}`);
-      logger.info(`Socket ${socket.id} joined community room ${roomId}`);
+      logger.info(`User ${authenticatedUid} joined community room ${roomId}`);
+    } catch (err) {
+      logger.error(`Error joining community room ${roomId}: ${err.message}`);
     }
   });
 
   socket.on("leave_community", (roomId) => {
     if (roomId) {
       socket.leave(`community:${roomId}`);
-      logger.info(`Socket ${socket.id} left community room ${roomId}`);
     }
   });
 
   socket.on("typing", (data = {}) => {
-    const { senderId, receiverId, roomId } = data;
+    const { receiverId, roomId } = data;
     if (receiverId) {
-      io.to(receiverId.toString()).emit("typing", { senderId, receiverId, isTyping: true });
+      io.to(String(receiverId)).emit("typing", {
+        senderId: authenticatedUid,
+        receiverId,
+        isTyping: true,
+      });
     } else if (roomId) {
-      socket.to(`community:${roomId}`).emit("typing", { senderId, roomId, isTyping: true });
+      socket.to(`community:${roomId}`).emit("typing", {
+        senderId: authenticatedUid,
+        roomId,
+        isTyping: true,
+      });
     }
   });
 
   socket.on("stop_typing", (data = {}) => {
-    const { senderId, receiverId, roomId } = data;
+    const { receiverId, roomId } = data;
     if (receiverId) {
-      io.to(receiverId.toString()).emit("stop_typing", { senderId, receiverId, isTyping: false });
+      io.to(String(receiverId)).emit("stop_typing", {
+        senderId: authenticatedUid,
+        receiverId,
+        isTyping: false,
+      });
     } else if (roomId) {
-      socket.to(`community:${roomId}`).emit("stop_typing", { senderId, roomId, isTyping: false });
+      socket.to(`community:${roomId}`).emit("stop_typing", {
+        senderId: authenticatedUid,
+        roomId,
+        isTyping: false,
+      });
     }
   });
 
   socket.on("disconnect", () => {
     logger.info(`Socket disconnected: ${socket.id}`);
-    Object.keys(userSockets).forEach((userId) => {
-      if (userSockets[userId] === socket.id) {
-        delete userSockets[userId];
-        logger.info(`Removed socket mapping for user ${userId}`);
-      }
-    });
+    if (authenticatedUid && userSockets[authenticatedUid] === socket.id) {
+      delete userSockets[authenticatedUid];
+    }
   });
 });
 
 app.set("io", io);
 app.set("userSockets", userSockets);
 
-// Root default route
 app.get("/", (req, res) => {
   res.send("College Zone API is running...");
 });
 
-// Health check endpoint
 app.get("/api/health", (req, res) => {
   res.json({
     status: "ok",
@@ -150,7 +201,6 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// API Routes with rate limiters
 app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/users", apiLimiter, userRoutes);
 app.use("/api/messages", apiLimiter, messageRoutes);
@@ -161,7 +211,6 @@ app.use("/api/communities", apiLimiter, communityRoutes);
 app.use("/api/connections", apiLimiter, connectionRoutes);
 app.use("/api/stats", apiLimiter, statsRoutes);
 
-// Error Handling Middlewares
 app.use(notFound);
 app.use(errorHandler);
 
@@ -173,6 +222,5 @@ if (process.env.NODE_ENV !== "test") {
   });
 }
 
-// Export server for integration testing
 export { app, server };
 export default server;

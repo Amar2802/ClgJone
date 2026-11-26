@@ -56,38 +56,23 @@ export function getConnectionStatus(connections = {}, targetId) {
   if (!targetId) return { status: "none", connectionId: null, id: null };
   const targetStr = targetId.toString();
 
-  const isAccepted = (connections.accepted || []).some(
-    (c) =>
-      (c.requester?._id || c.requester)?.toString() === targetStr ||
-      (c.recipient?._id || c.recipient)?.toString() === targetStr
+  const matchesTarget = (idOrObj) => (idOrObj?._id || idOrObj)?.toString() === targetStr;
+
+  const acceptedConn = (connections.accepted || []).find(
+    (c) => matchesTarget(c.requester) || matchesTarget(c.recipient)
   );
-  if (isAccepted) {
-    const conn = connections.accepted.find(
-      (c) =>
-        (c.requester?._id || c.requester)?.toString() === targetStr ||
-        (c.recipient?._id || c.recipient)?.toString() === targetStr
-    );
-    return { status: "accepted", connectionId: conn?._id, id: conn?._id };
+  if (acceptedConn) {
+    return { status: "accepted", connectionId: acceptedConn._id, id: acceptedConn._id };
   }
 
-  const isIncoming = (connections.pendingIncoming || []).some(
-    (c) => (c.requester?._id || c.requester)?.toString() === targetStr
-  );
-  if (isIncoming) {
-    const conn = connections.pendingIncoming.find(
-      (c) => (c.requester?._id || c.requester)?.toString() === targetStr
-    );
-    return { status: "pending_received", connectionId: conn?._id, id: conn?._id };
+  const incomingConn = (connections.pendingIncoming || []).find((c) => matchesTarget(c.requester));
+  if (incomingConn) {
+    return { status: "pending_received", connectionId: incomingConn._id, id: incomingConn._id };
   }
 
-  const isOutgoing = (connections.pendingOutgoing || []).some(
-    (c) => (c.recipient?._id || c.recipient)?.toString() === targetStr
-  );
-  if (isOutgoing) {
-    const conn = connections.pendingOutgoing.find(
-      (c) => (c.recipient?._id || c.recipient)?.toString() === targetStr
-    );
-    return { status: "pending_sent", connectionId: conn?._id, id: conn?._id };
+  const outgoingConn = (connections.pendingOutgoing || []).find((c) => matchesTarget(c.recipient));
+  if (outgoingConn) {
+    return { status: "pending_sent", connectionId: outgoingConn._id, id: outgoingConn._id };
   }
 
   return { status: "none", connectionId: null, id: null };

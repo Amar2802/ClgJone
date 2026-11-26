@@ -58,6 +58,31 @@ const createNotification = async (req, db, data) => {
   return notif;
 };
 
+const formatMessageParticipant = (user, fallbackId) =>
+  user
+    ? {
+        _id: user.uid,
+        uid: user.uid,
+        name: user.name,
+        profileImage: user.profileImage || user.photoURL || "",
+      }
+    : { _id: fallbackId, uid: fallbackId, name: "Student", profileImage: "" };
+
+const filterAndSortMessages = (docs, query = {}) => {
+  let messages = docs.map(docToObj);
+  if (query.before) {
+    const beforeMs = new Date(query.before).getTime();
+    messages = messages.filter((m) => new Date(m.createdAt).getTime() < beforeMs);
+  }
+  messages.sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+
+  const limit = parseInt(query.limit, 10);
+  if (!isNaN(limit) && limit > 0) {
+    messages = messages.slice(-limit);
+  }
+  return messages;
+};
+
 export const getChatLogs = async (req, res, next) => {
   try {
     const { otherUserId } = req.params;
@@ -76,33 +101,13 @@ export const getChatLogs = async (req, res, next) => {
       .where("chatId", "==", chatId)
       .get();
 
-    let messages = snap.docs.map(docToObj);
-    if (req.query.before) {
-      const beforeMs = new Date(req.query.before).getTime();
-      messages = messages.filter((m) => new Date(m.createdAt).getTime() < beforeMs);
-    }
-
-    messages.sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
-
-    const limit = parseInt(req.query.limit, 10);
-    if (!isNaN(limit) && limit > 0) {
-      messages = messages.slice(-limit);
-    }
-
+    const messages = filterAndSortMessages(snap.docs, req.query);
     const usersMap = await batchGetUsersMap([userId, otherUserId], db);
-    const populated = messages.map((m) => {
-      const s = usersMap.get(m.sender);
-      const r = usersMap.get(m.receiver);
-      return {
-        ...m,
-        sender: s
-          ? { _id: s.uid, uid: s.uid, name: s.name, profileImage: s.profileImage || s.photoURL || "" }
-          : { _id: m.sender, uid: m.sender, name: "Student", profileImage: "" },
-        receiver: r
-          ? { _id: r.uid, uid: r.uid, name: r.name, profileImage: r.profileImage || r.photoURL || "" }
-          : { _id: m.receiver, uid: m.receiver, name: "Student", profileImage: "" },
-      };
-    });
+    const populated = messages.map((m) => ({
+      ...m,
+      sender: formatMessageParticipant(usersMap.get(m.sender), m.sender),
+      receiver: formatMessageParticipant(usersMap.get(m.receiver), m.receiver),
+    }));
 
     res.json(populated);
   } catch (error) {
@@ -126,29 +131,13 @@ export const getCommunityChatLogs = async (req, res, next) => {
       .where("roomId", "==", roomId)
       .get();
 
-    let messages = snap.docs.map(docToObj);
-    if (req.query.before) {
-      const beforeMs = new Date(req.query.before).getTime();
-      messages = messages.filter((m) => new Date(m.createdAt).getTime() < beforeMs);
-    }
-    messages.sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
-
-    const limit = parseInt(req.query.limit, 10);
-    if (!isNaN(limit) && limit > 0) {
-      messages = messages.slice(-limit);
-    }
-
+    const messages = filterAndSortMessages(snap.docs, req.query);
     const senderIds = messages.map((m) => m.sender).filter(Boolean);
     const usersMap = await batchGetUsersMap(senderIds, db);
-    const populated = messages.map((m) => {
-      const s = usersMap.get(m.sender);
-      return {
-        ...m,
-        sender: s
-          ? { _id: s.uid, uid: s.uid, name: s.name, profileImage: s.profileImage || s.photoURL || "" }
-          : { _id: m.sender, uid: m.sender, name: "Student", profileImage: "" },
-      };
-    });
+    const populated = messages.map((m) => ({
+      ...m,
+      sender: formatMessageParticipant(usersMap.get(m.sender), m.sender),
+    }));
 
     res.json({
       roomId,
@@ -263,19 +252,20 @@ export const sendMessage = async (req, res, next) => {
       updatedAt: now,
     });
 
-    await db.collection("chats").doc(chatId).set(
-      {
-        chatId,
-        chatType: "personal",
-        participants: [senderId, receiverId],
-        lastMessage: trimmedContent || (normalizedMedia ? `[${normalizedMedia.kind}]` : ""),
-        lastMessageAt: now,
-        updatedAt: now,
-      },
-      { merge: true }
-    );
-
-    const createdSnap = await msgRef.get();
+    const [, createdSnap] = await Promise.all([
+      db.collection("chats").doc(chatId).set(
+        {
+          chatId,
+          chatType: "personal",
+          participants: [senderId, receiverId],
+          lastMessage: trimmedContent || (normalizedMedia ? `[${normalizedMedia.kind}]` : ""),
+          lastMessageAt: now,
+          updatedAt: now,
+        },
+        { merge: true }
+      ),
+      msgRef.get(),
+    ]);
     const populated = {
       ...docToObj(createdSnap),
       sender: {

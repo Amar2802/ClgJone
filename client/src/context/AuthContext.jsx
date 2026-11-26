@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
 import {
   onAuthStateChanged,
   signOut as firebaseSignOut,
@@ -202,7 +202,7 @@ export const AuthProvider = ({ children }) => {
     };
   }, [fetchCurrentUser, syncUserFromToken]);
 
-  const signIn = (token, userData) => {
+  const persistAuthSession = useCallback((token, userData) => {
     localStorage.setItem("token", token);
     if (userData) {
       localStorage.setItem("user", JSON.stringify(userData));
@@ -213,34 +213,28 @@ export const AuthProvider = ({ children }) => {
       initiateSocketConnection(userId);
     }
     setLoading(false);
-  };
+  }, []);
 
-  const signUp = (token, userData) => {
-    localStorage.setItem("token", token);
-    if (userData) {
-      localStorage.setItem("user", JSON.stringify(userData));
-    }
-    setUser(userData);
-    const userId = userData?.uid || userData?._id;
-    if (userId) {
-      initiateSocketConnection(userId);
-    }
-    setLoading(false);
-  };
-
-  const signOut = () => {
-    if (auth) {
-      firebaseSignOut(auth).catch(() => {});
-    }
-    api.post("/api/auth/logout").catch(() => {});
+  const clearAuthSession = useCallback(() => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     setUser(null);
     disconnectSocket();
     setLoading(false);
-  };
+  }, []);
 
-  const updateUser = (updatedUser) => {
+  const signIn = persistAuthSession;
+  const signUp = persistAuthSession;
+
+  const signOut = useCallback(() => {
+    if (auth) {
+      firebaseSignOut(auth).catch(() => {});
+    }
+    api.post("/api/auth/logout").catch(() => {});
+    clearAuthSession();
+  }, [clearAuthSession]);
+
+  const updateUser = useCallback((updatedUser) => {
     setUser((prev) => {
       const merged = prev ? { ...prev, ...updatedUser } : updatedUser;
       if (merged) {
@@ -250,24 +244,27 @@ export const AuthProvider = ({ children }) => {
       }
       return merged;
     });
-  };
+  }, []);
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     return await fetchCurrentUser();
-  };
+  }, [fetchCurrentUser]);
+
+  const contextValue = useMemo(
+    () => ({
+      user,
+      loading,
+      signIn,
+      signUp,
+      signOut,
+      updateUser,
+      refreshUser,
+    }),
+    [user, loading, signIn, signUp, signOut, updateUser, refreshUser]
+  );
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        loading,
-        signIn,
-        signUp,
-        signOut,
-        updateUser,
-        refreshUser,
-      }}
-    >
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

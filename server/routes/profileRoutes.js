@@ -7,7 +7,7 @@ import {
   verifyProfile,
   uploadImage,
   deleteAccount,
-} from "../controllers/profile.js";
+} from "../controllers/profileController.js";
 import { protect } from "../middleware/auth.js";
 import validate from "../middleware/validate.js";
 import {
@@ -15,7 +15,7 @@ import {
   updatePreferencesSchema,
   updatePrivacySchema,
   verifyProfileSchema,
-} from "../validators/profile.js";
+} from "../validators/profileValidator.js";
 
 const router = express.Router();
 

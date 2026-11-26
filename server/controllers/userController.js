@@ -1,6 +1,6 @@
 import { getFirestoreDb, FieldValue } from "../config/firebaseAdmin.js";
 import { docToObj, sanitizeUser, batchGetUsersMap } from "../utils/firestoreHelpers.js";
-import { calculateCompletion } from "./profile.js";
+import { calculateCompletion } from "./profileController.js";
 import logger from "../utils/logger.js";
 
 export const getMe = async (req, res, next) => {

@@ -5,7 +5,7 @@ import {
   updateConnectionStatus,
   removeConnection,
   getConnectionStatus,
-} from "../controllers/connections.js";
+} from "../controllers/connectionController.js";
 import { protect } from "../middleware/auth.js";
 
 const router = express.Router();

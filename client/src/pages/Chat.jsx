@@ -23,7 +23,7 @@ import { api } from "@/services/api";
 import { getSocket, initiateSocketConnection } from "@/utils/socket";
 import { CreateCommunityModal } from "@/components/CreateCommunityModal";
 import { EditCommunityModal } from "@/components/EditCommunityModal";
-import { useToast } from "@/hooks/use-toast";
+import { useToast } from "@/hooks/useToast";
 import { useUsersQuery, useCommunitiesQuery, QUERY_KEYS } from "@/hooks/useAppData";
 import { useQueryClient } from "@tanstack/react-query";
 import {

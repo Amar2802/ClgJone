@@ -10,7 +10,7 @@ import {
   leaveCommunity,
   getCommunityMessages,
   sendCommunityMessageFromCommunityRoute,
-} from "../controllers/community.js";
+} from "../controllers/communityController.js";
 
 const router = express.Router();
 

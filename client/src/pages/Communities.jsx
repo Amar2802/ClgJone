@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/services/api";
-import { useToast } from "@/hooks/use-toast";
+import { useToast } from "@/hooks/useToast";
 import { useCommunitiesQuery, QUERY_KEYS } from "@/hooks/useAppData";
 import { useQueryClient } from "@tanstack/react-query";
 import {

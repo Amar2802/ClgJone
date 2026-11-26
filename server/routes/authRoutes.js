@@ -1,5 +1,5 @@
 import express from "express";
-import { syncSession, logout, getAuthMe } from "../controllers/auth.js";
+import { syncSession, logout, getAuthMe } from "../controllers/authController.js";
 import { protect, protectTokenOnly } from "../middleware/auth.js";
 
 const router = express.Router();

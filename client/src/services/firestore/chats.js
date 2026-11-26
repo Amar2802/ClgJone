@@ -11,7 +11,7 @@ import {
   onSnapshot,
   serverTimestamp,
 } from "firebase/firestore";
-import { db } from "@/firebase";
+import { db } from "@/config/firebase";
 
 /**
  * Deterministically find or create a 1:1 chat between two user UIDs

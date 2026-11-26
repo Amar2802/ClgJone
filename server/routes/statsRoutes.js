@@ -1,5 +1,5 @@
 import express from "express";
-import { getPlatformStats } from "../controllers/stats.js";
+import { getPlatformStats } from "../controllers/statsController.js";
 
 const router = express.Router();
 

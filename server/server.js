@@ -9,15 +9,15 @@ import { verifyFirebaseToken } from "./middleware/auth.js";
 import logger from "./utils/logger.js";
 import { notFound, errorHandler } from "./middleware/errorHandler.js";
 import { authLimiter, apiLimiter } from "./middleware/rateLimiter.js";
-import authRoutes from "./routes/auth.js";
-import userRoutes from "./routes/users.js";
-import messageRoutes from "./routes/messages.js";
-import eventRoutes from "./routes/events.js";
-import profileRoutes from "./routes/profile.js";
-import notificationRoutes from "./routes/notifications.js";
-import communityRoutes from "./routes/community.js";
-import connectionRoutes from "./routes/connections.js";
-import statsRoutes from "./routes/stats.js";
+import authRoutes from "./routes/authRoutes.js";
+import userRoutes from "./routes/userRoutes.js";
+import messageRoutes from "./routes/messageRoutes.js";
+import eventRoutes from "./routes/eventRoutes.js";
+import profileRoutes from "./routes/profileRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
+import communityRoutes from "./routes/communityRoutes.js";
+import connectionRoutes from "./routes/connectionRoutes.js";
+import statsRoutes from "./routes/statsRoutes.js";
 
 if (process.env.NODE_ENV !== "test") {
   initFirebaseAdmin();

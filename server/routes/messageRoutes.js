@@ -10,10 +10,10 @@ import {
   uploadImage,
   clearChat,
   getMediaForPeer,
-} from "../controllers/messages.js";
+} from "../controllers/messageController.js";
 import { protect } from "../middleware/auth.js";
 import validate from "../middleware/validate.js";
-import { sendMessageSchema, sendCommunityMessageSchema } from "../validators/messages.js";
+import { sendMessageSchema, sendCommunityMessageSchema } from "../validators/messageValidator.js";
 
 const router = express.Router();
 

@@ -1,6 +1,6 @@
-# ClgJone🎓
+# ClgJone
 
-A modern, full-stack campus lifestyle platform connecting college students with compatible roommates, peer communities, campus events, and an interactive AI campus companion.
+A full-stack campus lifestyle platform connecting college students with compatible roommates, verified peer communities, campus events, and an AI campus companion.
 
 [![React](https://img.shields.io/badge/React-18.3.1-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![Node.js](https://img.shields.io/badge/Node.js-20+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
@@ -9,288 +9,256 @@ A modern, full-stack campus lifestyle platform connecting college students with 
 [![Firebase Auth](https://img.shields.io/badge/Firebase_Auth-Shared_Identity-FFCA28?logo=firebase&logoColor=black)](https://firebase.google.com/docs/auth)
 [![Socket.io](https://img.shields.io/badge/Socket.io-4.7.5-010101?logo=socket.io&logoColor=white)](https://socket.io/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4.17-06B6D4?logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
-[![Tests](https://img.shields.io/badge/Tests-Passing_100%25-success)](https://jestjs.io/)
 
 ---
 
-## 📌 Table of Contents
+## Table of Contents
 
-- [Overview](#-overview)
-- [Key Features](#-key-features)
-- [Tech Stack](#-tech-stack)
-- [Project Architecture](#-project-architecture)
-- [Directory Structure](#-directory-structure)
-- [Getting Started](#-getting-started)
+- [Overview](#overview)
+- [Key Features](#key-features)
+- [Tech Stack](#tech-stack)
+- [Architecture](#architecture)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
   - [Prerequisites](#prerequisites)
   - [Installation](#installation)
   - [Environment Variables](#environment-variables)
   - [Running Locally](#running-locally)
-- [API Reference](#-api-reference)
-- [Testing & Quality Assurance](#-testing--quality-assurance)
-- [Deployment](#-deployment)
-- [Security & Performance](#-security--performance)
-- [Contributing](#-contributing)
-- [License](#-license)
+- [API Reference](#api-reference)
+- [Testing](#testing)
+- [Deployment](#deployment)
+- [Security](#security)
 
 ---
 
-## 🌟 Overview
+## Overview
 
-**ClgJone** solves the challenge of finding trustworthy college roommates, study partners, and campus clubs. By combining lifestyle-preference matching algorithms, institutional `.edu` student verification, real-time messaging, and **Flux AI**, College Zone creates a verified, safe, and engaging ecosystem for university life.
+**ClgJone** (College Zone) helps university students find compatible roommates, join interest-based campus communities, RSVP to events, and chat in real time. The platform uses **Firebase Authentication** and **Cloud Firestore** as a unified backend data store shared across the web application and mobile client.
 
-Deployed using a high-availability decoupled architecture:
-- **Frontend:** [Vercel](https://vercel.com/) (Single Page Application with TanStack Query caching & optimistic UI)
-- **Backend:** [Render](https://render.com/) (Express API + Socket.io WebSocket server)
-- **Database:** [Cloud Firestore](https://firebase.google.com/docs/firestore) (Single authoritative database shared with Flutter Mobile App)
-
----
-
-## ✨ Key Features
-
-### 1. 🏠 Roommate Matching Engine
-- **Lifestyle Alignment:** Matches candidates by sleeping patterns (Early Bird, Night Owl, Flexible), cleanliness habits, noise tolerance, study hours, and monthly budget.
-- **Compatibility Scoring:** Calculates dynamic percentage-based compatibility match scores for each student profile.
-- **Optimistic Connection Management:** Send, accept, ignore, or cancel connection requests instantly without loading lag.
-
-### 2. 🛡️ Verified Student Profiles
-- Institutional student verification using `.edu` email validation or student ID roll credentials.
-- Verified badge displayed across cards and profile pages to build peer trust.
-
-### 3. 💬 Real-Time Messaging & Chat
-- 1-on-1 direct messaging powered by **Socket.io**.
-- Read receipts, active online status indicators, and live typing indicators.
-- Media and document attachment support.
-
-### 4. 🌐 Student Communities & Events
-- Student-led hubs categorized by discipline: *Coding & Tech*, *Sports & Fitness*, *Music & Arts*, *Flatmates & Housing*, and *Entrepreneurship*.
-- Campus study groups, hackathons, and event RSVP management.
-
-### 5. 🤖 Flux AI — Campus Companion
-- Embedded intelligent campus assistant providing immediate answers regarding roommate discovery, student verification, and club participation.
-- Collapsible vertical suggested question cards with natural multiline text wrapping.
-- Warm, accessible color scheme, typing animation, and responsive layout.
-
-### 6. 📊 Real Aggregated Platform Analytics
-- Live database-driven counts: Verified Students, Active Campuses, Confirmed Matches, and Campus Clubs.
-- Built-in 30-second server memory cache with truthful fallback labels (`"Coming soon"`).
+- **Frontend:** React 18 SPA styled with Tailwind CSS and Radix UI primitives, using TanStack React Query for caching and optimistic UI updates (deployed on [Vercel](https://vercel.com/)).
+- **Backend:** Express.js REST API and Socket.io WebSocket server using Firebase Admin SDK (deployed on [Render](https://render.com/)).
+- **Database & Auth:** Cloud Firestore and Firebase Authentication (`clgjone`).
 
 ---
 
-## 🛠️ Tech Stack
+## Key Features
+
+- **Roommate Matching:** Compatibility scoring based on sleep schedule, cleanliness, study habits, smoking/drinking preferences, budget range, and college.
+- **Verified Student Profiles:** Institutional `.edu` / student verification status surfaced across discovery cards and profile views.
+- **Real-Time Messaging:** 1-on-1 direct messaging and community chat rooms powered by Socket.io and Firestore, with typing indicators and online presence.
+- **Communities & Events:** Student-led communities across campus categories with event creation and RSVP tracking.
+- **Flux AI Companion:** Embedded campus assistant helping students navigate roommate discovery, verification, and communities.
+- **Platform Analytics:** Live aggregated statistics (`GET /api/stats`) with in-memory TTL caching.
+
+---
+
+## Tech Stack
 
 | Layer | Technologies |
 |---|---|
-| **Frontend** | React 18, React Router v6, TanStack React Query v5, Tailwind CSS, Radix UI Primitives, Lucide React, Framer Motion |
-| **Backend** | Node.js (ES Modules), Express.js, Socket.io, Firebase Admin SDK, Joi validation, Winston Logger |
-| **Database** | **Cloud Firestore** (Unified single database shared with Flutter Mobile App) |
-| **Authentication** | JWT (JSON Web Tokens), Firebase Authentication, Google OAuth 2.0 |
-| **Security** | Helmet HTTP security headers, CORS origin whitelisting, Express Rate Limiter |
-| **Testing** | Jest, Supertest, React Testing Library, CRACO |
+| **Frontend** | React 18, React Router v6, TanStack React Query v5, Tailwind CSS, Radix UI, Lucide React, Framer Motion, CRACO |
+| **Backend** | Node.js (ES Modules), Express.js, Socket.io, Firebase Admin SDK, Joi, Winston |
+| **Database** | Cloud Firestore (`firestore.rules`, `firestore.indexes.json`) |
+| **Authentication** | Firebase Authentication (Email/Password & Google Sign-In), Firebase ID Token verification |
+| **Security** | Helmet, CORS origin allowlisting, Express Rate Limit |
+| **Testing** | Jest, Supertest, React Testing Library |
 
 ---
 
-## 🏗️ Project Architecture
+## Architecture
 
-```
-                  ┌────────────────────────────────────────┐
-                  │          Client (React 18 SPA)         │
-                  │  Vercel Edge CDN • Tailwind • Query v5  │
-                  └───────────────────┬────────────────────┘
-                                      │
-                         REST (HTTPS) │ WebSocket (WSS)
-                                      ▼
-                  ┌────────────────────────────────────────┐
-                  │       Backend API (Express & Node)     │
-                  │   Render • JWT Auth • Socket.io Hub    │
-                  └───────────────────┬────────────────────┘
-                                      │
-                                      ▼
-                  ┌────────────────────────────────────────┐
-                  │            Cloud Firestore             │
-                  │   Users • Connections • Messages •     │
-                  │       Communities • Events             │
-                  └────────────────────────────────────────┘
+```text
+                  +----------------------------------------+
+                  |          Client (React 18 SPA)         |
+                  |  Vercel • Tailwind CSS • React Query   |
+                  +-------------------+--------------------+
+                                      |
+                         REST (HTTPS) | WebSocket (WSS)
+                                      v
+                  +----------------------------------------+
+                  |       Backend API (Express & Node)     |
+                  |  Render • Firebase Admin • Socket.io   |
+                  +-------------------+--------------------+
+                                      |
+                                      v
+                  +----------------------------------------+
+                  |            Cloud Firestore             |
+                  |   users • connections • messages •     |
+                  |       communities • events             |
+                  +----------------------------------------+
 ```
 
 ---
 
-## 📂 Directory Structure
+## Project Structure
 
-```plaintext
+```text
 ClgJone/
-├── client/                          # React Frontend
-│   ├── public/                      # Static assets & index.html
+├── client/                              # React frontend application
+│   ├── public/                          # Static assets & index.html
 │   ├── src/
-│   │   ├── components/              # Shared UI components (AppShell, Flux AI, Modals)
-│   │   │   ├── ui/                  # Radix UI primitives & buttons
-│   │   │   ├── AiAssistant.jsx      # Flux AI Campus Companion
-│   │   │   ├── AppShell.jsx         # Persistent navigation shell & route outlet
-│   │   │   └── ConnectionActions.jsx# Rapid optimistic connection buttons
-│   │   ├── context/                 # React Contexts (AuthContext)
-│   │   ├── hooks/                   # Custom hooks & React Query mutations (useAppData)
-│   │   ├── pages/                   # Application views (Dashboard, Roommates, Chat, Profile...)
-│   │   ├── services/                # Axios / Fetch HTTP API client interceptor
-│   │   ├── tests/                   # Frontend Jest test suites
-│   │   ├── App.jsx                  # Root router & QueryClient configuration
-│   │   └── index.css                # Tailwind global design tokens & utilities
-│   ├── craco.config.js              # CRACO build & alias configuration
+│   │   ├── assets/                      # Images and illustrations
+│   │   ├── components/                  # Reusable UI components & modals
+│   │   │   └── ui/                      # Radix UI primitives
+│   │   ├── config/                      # Firebase client configuration (firebase.js)
+│   │   ├── context/                     # React contexts (AuthContext.jsx)
+│   │   ├── hooks/                       # Custom hooks (useAppData.js, useToast.js)
+│   │   ├── pages/                       # Route views (Dashboard, Roommates, Chat, Profile...)
+│   │   ├── services/
+│   │   │   ├── api.js                   # HTTP API client with Firebase token injection
+│   │   │   └── firestore/               # Direct Firestore service modules
+│   │   ├── tests/                       # Frontend Jest & RTL test suites
+│   │   ├── utils/                       # Helpers (helpers.js, socket.js, token.js)
+│   │   ├── App.jsx                      # Root router & QueryClient provider
+│   │   └── index.jsx                    # Application entry point
+│   ├── craco.config.js                  # CRACO & path alias configuration
 │   └── package.json
 │
-├── server/                          # Express Backend API
-│   ├── controllers/                 # Route controllers (auth, connections, stats, messages...)
-│   ├── middleware/                  # Auth verification, rate limiting, error handlers
-│   ├── repositories/                # Firestore repositories (User, Connection, Message, Community...)
-│   ├── routes/                      # Express route endpoints
-│   ├── tests/                       # Backend Jest & Supertest integration tests
-│   ├── utils/                       # DB connector, Winston logger, environment config
-│   ├── server.js                    # Server bootstrap & Socket.io initialization
+├── server/                              # Express & Socket.io backend
+│   ├── config/                          # Firebase Admin SDK initialization (firebaseAdmin.js)
+│   ├── controllers/                     # Request handlers (*Controller.js)
+│   ├── middleware/                      # Auth, validation, rate limiting, error handling
+│   ├── repositories/                    # Firestore data access layer (*Repository.js)
+│   ├── routes/                          # Express route definitions (*Routes.js)
+│   ├── services/                        # Shared backend services (firestoreService.js)
+│   ├── tests/                           # Backend integration tests & Firebase mocks
+│   ├── utils/                           # Config, Firestore helpers, logger, mailer
+│   ├── validators/                      # Joi validation schemas (*Validator.js)
+│   ├── server.js                        # Express app & Socket.io server bootstrap
 │   └── package.json
 │
-├── package.json                     # Root orchestrator scripts
-└── README.md                        # Documentation
+├── firebase.json                        # Firebase project configuration
+├── firestore.indexes.json               # Firestore composite indexes
+├── firestore.rules                      # Cloud Firestore security rules
+├── package.json                         # Root workspace scripts
+└── README.md
 ```
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
-Ensure the following are installed on your machine:
-- **Node.js** `>= 18.0.0`
+- **Node.js** `>= 18.0.0` (recommended `20+`)
 - **npm** `>= 9.0.0`
-- **Firebase Project** (`clgjone` with Cloud Firestore & Firebase Auth enabled)
+- A **Firebase project** with **Authentication** and **Cloud Firestore** enabled
 
 ### Installation
 
-Clone the repository and install dependencies for all packages:
-
 ```bash
-# Clone the repository
 git clone https://github.com/Amar2802/ClgJone.git
 cd ClgJone
-
-# Install root, client, and server dependencies
 npm run install-all
 ```
-
----
 
 ### Environment Variables
 
 #### 1. Backend (`server/.env`)
-Create a `.env` file in the `server/` directory:
+
+Copy `server/.env.example` to `server/.env` and configure:
 
 ```env
 PORT=5000
 NODE_ENV=development
-FIREBASE_PROJECT_ID=clgjone
-JWT_SECRET=your_super_secret_jwt_key_here_min_32_chars
-JWT_EXPIRE=30d
-CLIENT_URL=http://localhost:3000
+JWT_SECRET=your_jwt_secret_key
 GOOGLE_CLIENT_ID=your_google_oauth_client_id.apps.googleusercontent.com
+CLIENT_URL=http://localhost:3000
+
+# Cloud Firestore & Firebase Admin
+FIREBASE_PROJECT_ID=clgjone
+# Provide either FIREBASE_SERVICE_ACCOUNT_JSON or GOOGLE_APPLICATION_CREDENTIALS
+# FIREBASE_SERVICE_ACCOUNT_JSON={"type":"service_account",...}
+# GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json
 ```
 
 #### 2. Frontend (`client/.env`)
-Create a `.env` file in the `client/` directory:
+
+Copy `client/.env.example` to `client/.env` and configure:
 
 ```env
 REACT_APP_API_URL=http://localhost:5000
-REACT_APP_GOOGLE_CLIENT_ID=your_google_oauth_client_id.apps.googleusercontent.com
-```
 
----
+REACT_APP_FIREBASE_API_KEY=your_firebase_web_api_key
+REACT_APP_FIREBASE_AUTH_DOMAIN=clgjone.firebaseapp.com
+REACT_APP_FIREBASE_PROJECT_ID=clgjone
+REACT_APP_FIREBASE_STORAGE_BUCKET=clgjone.firebasestorage.app
+REACT_APP_FIREBASE_MESSAGING_SENDER_ID=your_messaging_sender_id
+REACT_APP_FIREBASE_APP_ID=your_firebase_app_id
+REACT_APP_FIREBASE_MEASUREMENT_ID=your_measurement_id
+```
 
 ### Running Locally
 
-Start both the backend API and frontend dev server concurrently:
+Start both the backend API and frontend development server concurrently from the root directory:
 
 ```bash
-# From the root directory:
 npm run dev
 ```
 
-- **Frontend Client:** [http://localhost:3000](http://localhost:3000)
-- **Backend API:** [http://localhost:5000](http://localhost:5000)
-- **API Health Check:** [http://localhost:5000/api/health](http://localhost:5000/api/health)
+- **Frontend:** `http://localhost:3000`
+- **Backend API:** `http://localhost:5000`
+- **Health Check:** `http://localhost:5000/api/health`
 
 ---
 
-## 📡 API Reference
+## API Reference
 
-### Authentication (`/api/auth`)
-| Method | Endpoint | Access | Description |
-|---|---|---|---|
-| `POST` | `/api/auth/register` | Public | Register new student account |
-| `POST` | `/api/auth/login` | Public | Authenticate user & issue JWT |
-| `POST` | `/api/auth/google` | Public | Google OAuth login / registration |
-| `GET` | `/api/auth/me` | Protected | Fetch current authenticated user |
+All protected endpoints require a valid Firebase ID token in the `Authorization: Bearer <token>` header.
 
-### Connections (`/api/connections`)
-| Method | Endpoint | Access | Description |
-|---|---|---|---|
-| `GET` | `/api/connections` | Protected | Get accepted, pending incoming, and outgoing connections |
-| `POST` | `/api/connections/request` | Protected | Send a connection request to a student |
-| `PUT` | `/api/connections/:id` | Protected | Accept or reject connection request |
-| `DELETE` | `/api/connections/:id` | Protected | Disconnect or cancel pending request |
-
-### Platform Statistics (`/api/stats`)
-| Method | Endpoint | Access | Description |
-|---|---|---|---|
-| `GET` | `/api/stats` | Public | Get verified students, active campuses, matches, and clubs |
+| Prefix | Resource | Description |
+|---|---|---|
+| `/api/health` | Health | Server status and uptime check (`GET /api/health`) |
+| `/api/auth` | Authentication | Session sync (`POST /session`), logout (`POST /logout`), current user (`GET /me`) |
+| `/api/users` | Users | User discovery, profile lookup, and roommate search |
+| `/api/profile` | Profile | Student profile updates, onboarding, and verification |
+| `/api/connections` | Connections | Roommate connection requests, accept/reject, and cancellation |
+| `/api/messages` | Messages | Direct and community messaging |
+| `/api/communities` | Communities | Community creation, membership, and management |
+| `/api/events` | Events | Campus event listing, creation, and RSVPs |
+| `/api/notifications` | Notifications | User notification feed and read state |
+| `/api/stats` | Statistics | Public aggregated platform metrics (`GET /api/stats`) |
 
 ---
 
-## 🧪 Testing & Quality Assurance
+## Testing
 
-Both frontend and backend contain automated test suites.
+Run both backend and frontend test suites from the repository root:
 
-### Run All Tests
 ```bash
 npm test
 ```
 
-### Run Frontend Unit Tests
+Run suites individually:
+
 ```bash
+# Backend integration tests (Jest + Supertest)
+npm test --prefix server
+
+# Frontend unit & component tests (CRACO + Jest + React Testing Library)
 npm test --prefix client -- --watchAll=false
 ```
-*Validates token persistence, API request interceptors, AuthContext resilience, and utility helpers.*
-
-### Run Backend Integration Tests
-```bash
-npm test --prefix server
-```
-*Validates auth flows, connection states, message transactions, and caching with Supertest.*
 
 ---
 
-## 🚢 Deployment
+## Deployment
 
 ### Frontend (Vercel)
-1. Link your GitHub repository to Vercel.
-2. Set Root Directory to `client`.
-3. Set Build Command to `npm run build` and Output Directory to `build`.
-4. Configure `REACT_APP_API_URL` to your production Render URL.
+
+1. Connect the repository to Vercel and set the **Root Directory** to `client`.
+2. Build Command: `npm run build` | Output Directory: `build`.
+3. Configure `REACT_APP_API_URL` and `REACT_APP_FIREBASE_*` environment variables.
 
 ### Backend (Render)
-1. Create a **Web Service** on Render pointing to your repository.
-2. Set Root Directory to `server`.
-3. Set Build Command to `npm install`.
-4. Set Start Command to `npm start`.
-5. Populate environment variables (`FIREBASE_PROJECT_ID`, `CLIENT_URL`).
+
+1. Create a **Web Service** pointing to the repository and set the **Root Directory** to `server`.
+2. Build Command: `npm install` | Start Command: `npm start`.
+3. Configure `NODE_ENV=production`, `CLIENT_URL`, `FIREBASE_PROJECT_ID`, and `FIREBASE_SERVICE_ACCOUNT_JSON`.
 
 ---
 
-## 🔒 Security & Performance Features
+## Security
 
-- **JWT Session Persistence:** Valid credentials persist securely across page refreshes and tab closures without logging out on temporary network interruptions.
-- **In-Memory Cache:** 30-second TTL cache on high-traffic `/api/stats` endpoint to protect Firestore from redundant aggregation scans.
-- **Bi-Directional Query Indexing:** Compound indexes on `Connection` (`{ requester: 1, recipient: 1 }` and `{ recipient: 1, requester: 1 }`) eliminate full collection scans.
-- **Rate Limiting:** Dedicated express rate limiters for auth endpoints (`authLimiter`) and general API calls (`apiLimiter`).
-- **Security Headers:** Enforced via `helmet` protection with strict CORS origin verification.
-
----
-
-## 📄 License
-
-This project is licensed under the [MIT License](LICENSE).
+- **Token Verification:** Protected API routes and Socket.io connections verify Firebase ID tokens via the Firebase Admin SDK.
+- **Firestore Security Rules:** Collection-level access control is enforced in [`firestore.rules`](./firestore.rules).
+- **Rate Limiting & Headers:** Dedicated rate limiters (`authLimiter`, `apiLimiter`) protect endpoints alongside `helmet` security headers and strict CORS origin allowlisting.

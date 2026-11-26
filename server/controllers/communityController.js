@@ -1,6 +1,6 @@
 import { getFirestoreDb, FieldValue } from "../config/firebaseAdmin.js";
 import { docToObj, batchGetUsersMap, pickPublicUserSummary } from "../utils/firestoreHelpers.js";
-import { buildMediaPayload } from "./messages.js";
+import { buildMediaPayload } from "./messageController.js";
 import logger from "../utils/logger.js";
 
 export const createCommunity = async (req, res, next) => {

@@ -6,7 +6,9 @@ import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
-import { useToast } from "@/hooks/use-toast";
+import { useToast } from "@/hooks/useToast";
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "firebase/auth";
+import { auth } from "@/config/firebase";
 import {
   ShieldAlert,
   ArrowLeft,
@@ -33,19 +35,27 @@ const AccountSettings = () => {
     confirmPassword: "",
   });
 
-  // Handle mock verification request
+  // Handle student verification request
   const handleRequestVerification = async () => {
+    if (!user?.email) {
+      toast({
+        title: "Email required",
+        description: "Please ensure your account has a valid email address.",
+        variant: "destructive",
+      });
+      return;
+    }
     setVerifying(true);
     try {
       const res = await api.put("/api/profile/verify", {
         verificationMethod: "college-email",
-        collegeEmail: user?.email || "student@university.edu",
+        collegeEmail: user.email,
       });
       updateUser(res.user);
       
       toast({
-        title: "Account Verified Successfully!",
-        description: "Your student credentials have been verified. You now have the verified badge!",
+        title: res.user?.verificationStatus === "verified" ? "Account Verified Successfully!" : "Verification Submitted",
+        description: res.message || "Your verification request has been processed.",
       });
     } catch (err) {
       toast({
@@ -58,7 +68,7 @@ const AccountSettings = () => {
     }
   };
 
-  // Change Password
+  // Change Password via Firebase Auth
   const handleChangePassword = async (e) => {
     e.preventDefault();
     if (passwords.newPassword !== passwords.confirmPassword) {
@@ -75,13 +85,23 @@ const AccountSettings = () => {
       });
       return;
     }
+    if (!auth?.currentUser) {
+      toast({
+        title: "Session unavailable",
+        description: "Please sign in again to change your password.",
+        variant: "destructive",
+      });
+      return;
+    }
 
     setSaving(true);
     try {
-      await api.put("/api/profile/change-password", {
-        currentPassword: passwords.currentPassword,
-        newPassword: passwords.newPassword,
-      });
+      const firebaseUser = auth.currentUser;
+      if (passwords.currentPassword && firebaseUser.email) {
+        const cred = EmailAuthProvider.credential(firebaseUser.email, passwords.currentPassword);
+        await reauthenticateWithCredential(firebaseUser, cred);
+      }
+      await updatePassword(firebaseUser, passwords.newPassword);
 
       toast({
         title: "Password changed successfully!",
@@ -95,7 +115,12 @@ const AccountSettings = () => {
     } catch (err) {
       toast({
         title: "Failed to change password",
-        description: err.message || "Failed to update password",
+        description:
+          err?.code === "auth/wrong-password" || err?.code === "auth/invalid-credential"
+            ? "Current password is incorrect."
+            : err?.code === "auth/requires-recent-login"
+            ? "Please enter your current password or sign in again before changing your password."
+            : err.message || "Failed to update password",
         variant: "destructive",
       });
     } finally {

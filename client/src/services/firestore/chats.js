@@ -13,7 +13,7 @@ import {
   onSnapshot,
   serverTimestamp,
 } from "firebase/firestore";
-import { db } from "@/firebase";
+import { db } from "@/config/firebase";
 
 /**
  * Message type in the same words the mobile app uses: "text" | "image" | "pdf".

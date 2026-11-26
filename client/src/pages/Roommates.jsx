@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { useToast } from "@/hooks/use-toast";
+import { useToast } from "@/hooks/useToast";
 import { subscribeToRoommates } from "@/services/firestore/roommates";
 import {
   useUsersQuery,
@@ -20,7 +20,7 @@ import {
   Home,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getConnectionStatus } from "@/utils/utils";
+import { getConnectionStatus } from "@/utils/helpers";
 import ConnectionActions from "@/components/ConnectionActions";
 
 const budgetOptions = [

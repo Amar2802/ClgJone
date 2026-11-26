@@ -5,7 +5,7 @@ import mongoose from "mongoose";
 import User from "../models/User.js";
 import Connection from "../models/Connection.js";
 import Community from "../models/Community.js";
-import { _clearStatsCache } from "../controllers/stats.js";
+import { _clearStatsCache } from "../controllers/statsController.js";
 
 describe("GET /api/stats", () => {
   let userCountSpy;

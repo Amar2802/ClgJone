@@ -1,97 +1,98 @@
-import { useEffect, useRef } from "react";
+import { useState } from "react";
+import { signInWithPopup, signInWithRedirect } from "firebase/auth";
+import { auth, googleProvider, isFirebaseConfigured } from "@/config/firebase";
+import { Button } from "@/components/ui/button";
 
-// Module-level singleton state to prevent duplicate google.accounts.id.initialize calls
-let globalInitializedClientId = null;
-let activeSuccessHandler = null;
-let activeErrorHandler = null;
+const GOOGLE_ERROR_MESSAGES = {
+  "auth/popup-closed-by-user": "Google sign-in popup was closed before completing.",
+  "auth/cancelled-popup-request": "Google sign-in was cancelled.",
+  "auth/unauthorized-domain":
+    "This domain is not authorized for Google Sign-In in Firebase Console.",
+  "auth/account-exists-with-different-credential":
+    "An account already exists with this email using a different sign-in method.",
+  "auth/network-request-failed": "Network error occurred during Google sign-in.",
+};
 
 export const GoogleAuthButton = ({
   onSuccess,
   onError,
   text = "signin_with",
-  theme = "outline",
-  size = "large",
-  width = 350,
+  disabled = false,
 }) => {
-  const buttonContainerRef = useRef(null);
-  const clientId = process.env.REACT_APP_GOOGLE_CLIENT_ID || "";
+  const [loading, setLoading] = useState(false);
 
-  // Always keep handlers up to date without triggering re-initialization
-  useEffect(() => {
-    activeSuccessHandler = onSuccess;
-    activeErrorHandler = onError;
-  }, [onSuccess, onError]);
+  const label =
+    text === "signup_with" ? "Sign up with Google" : "Sign in with Google";
 
-  useEffect(() => {
-    if (!clientId) {
-      console.warn("REACT_APP_GOOGLE_CLIENT_ID is not configured in environment");
+  const handleGoogleSignIn = async () => {
+    if (!isFirebaseConfigured || !auth || !googleProvider) {
+      if (onError) onError("Firebase Authentication is not configured.");
       return;
     }
 
-    let isSubscribed = true;
-
-    const setupButton = () => {
-      if (!isSubscribed || !buttonContainerRef.current || !window.google?.accounts?.id) {
-        return;
+    setLoading(true);
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      const idToken = await result.user.getIdToken();
+      if (onSuccess) {
+        await onSuccess(idToken, result.user);
       }
-
-      // Initialize once per unique client ID to prevent "initialize() called multiple times" warning
-      if (globalInitializedClientId !== clientId) {
-        window.google.accounts.id.initialize({
-          client_id: clientId,
-          callback: (credentialResponse) => {
-            if (credentialResponse && credentialResponse.credential) {
-              if (activeSuccessHandler) {
-                activeSuccessHandler(credentialResponse.credential);
-              }
-            } else {
-              if (activeErrorHandler) {
-                activeErrorHandler();
-              }
-            }
-          },
-        });
-        globalInitializedClientId = clientId;
-      }
-
-      // Ensure button width is a valid integer between 200 and 400 pixels
-      const parsedWidth = Number(width) || 350;
-      const validWidth = Math.min(Math.max(parsedWidth, 200), 400);
-
-      buttonContainerRef.current.innerHTML = "";
-      window.google.accounts.id.renderButton(buttonContainerRef.current, {
-        theme,
-        size,
-        text,
-        width: validWidth,
-        shape: "rectangular",
-      });
-    };
-
-    if (window.google?.accounts?.id) {
-      setupButton();
-    } else {
-      const pollTimer = setInterval(() => {
-        if (window.google?.accounts?.id) {
-          clearInterval(pollTimer);
-          setupButton();
+    } catch (error) {
+      if (
+        error?.code === "auth/popup-blocked" ||
+        error?.code === "auth/operation-not-supported-in-this-environment"
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectError) {
+          const msg =
+            GOOGLE_ERROR_MESSAGES[redirectError?.code] ||
+            redirectError?.message ||
+            "Google sign-in redirect failed.";
+          if (onError) onError(msg);
         }
-      }, 50);
-
-      return () => {
-        isSubscribed = false;
-        clearInterval(pollTimer);
-      };
+      } else {
+        const msg =
+          GOOGLE_ERROR_MESSAGES[error?.code] ||
+          error?.message ||
+          "Google sign-in failed.";
+        if (onError) onError(msg);
+      }
+    } finally {
+      setLoading(false);
     }
-
-    return () => {
-      isSubscribed = false;
-    };
-  }, [clientId, theme, size, text, width]);
+  };
 
   return (
     <div className="w-full flex justify-center">
-      <div ref={buttonContainerRef} className="min-h-[44px] flex justify-center" />
+      <Button
+        type="button"
+        variant="outline"
+        onClick={handleGoogleSignIn}
+        disabled={disabled || loading}
+        className="w-full h-11 bg-white hover:bg-[#FAF7F2] text-[#242424] border-[#DED7CC] rounded-xl text-xs font-semibold flex items-center justify-center gap-2.5 shadow-2xs"
+      >
+        <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="#4285F4"
+            d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+          />
+          <path
+            fill="#34A853"
+            d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+          />
+          <path
+            fill="#FBBC05"
+            d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+          />
+          <path
+            fill="#EA4335"
+            d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+          />
+        </svg>
+        <span>{loading ? "Connecting to Google..." : label}</span>
+      </Button>
     </div>
   );
 };

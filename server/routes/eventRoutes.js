@@ -1,8 +1,8 @@
 import express from "express";
-import { createEvent, getEvents, rsvpEvent } from "../controllers/events.js";
+import { createEvent, getEvents, rsvpEvent } from "../controllers/eventController.js";
 import { protect } from "../middleware/auth.js";
 import validate from "../middleware/validate.js";
-import { createEventSchema } from "../validators/events.js";
+import { createEventSchema } from "../validators/eventValidator.js";
 
 const router = express.Router();
 

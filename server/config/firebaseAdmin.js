@@ -1,5 +1,17 @@
 import admin from "firebase-admin";
-import { FieldValue as AdminFieldValue, Timestamp as AdminTimestamp } from "firebase-admin/firestore";
+import {
+  initializeApp,
+  getApp,
+  getApps,
+  cert,
+  applicationDefault,
+} from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import {
+  getFirestore,
+  FieldValue as AdminFieldValue,
+  Timestamp as AdminTimestamp,
+} from "firebase-admin/firestore";
 import logger from "../utils/logger.js";
 
 let initialized = false;
@@ -39,17 +51,17 @@ const parseServiceAccountFromEnv = () => {
 };
 
 export const initFirebaseAdmin = () => {
-  if (initialized || admin.apps.length > 0) {
+  if (initialized || getApps().length > 0) {
     initialized = true;
-    return admin.app();
+    return getApp();
   }
 
   const projectId = process.env.FIREBASE_PROJECT_ID || "clgjone";
   const serviceAccount = parseServiceAccountFromEnv();
 
   if (serviceAccount) {
-    const app = admin.initializeApp({
-      credential: admin.credential.cert(serviceAccount),
+    const app = initializeApp({
+      credential: cert(serviceAccount),
       projectId: serviceAccount.project_id || serviceAccount.projectId || projectId,
       storageBucket: process.env.FIREBASE_STORAGE_BUCKET || `${projectId}.firebasestorage.app`,
     });
@@ -59,8 +71,8 @@ export const initFirebaseAdmin = () => {
   }
 
   if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
-    const app = admin.initializeApp({
-      credential: admin.credential.applicationDefault(),
+    const app = initializeApp({
+      credential: applicationDefault(),
       projectId,
       storageBucket: process.env.FIREBASE_STORAGE_BUCKET || `${projectId}.firebasestorage.app`,
     });
@@ -76,7 +88,7 @@ export const initFirebaseAdmin = () => {
   logger.warn(
     "Firebase Admin credentials not found in environment. Set FIREBASE_SERVICE_ACCOUNT_JSON or FIREBASE_PROJECT_ID/FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY."
   );
-  const app = admin.initializeApp({ projectId });
+  const app = initializeApp({ projectId });
   initialized = true;
   return app;
 };
@@ -89,7 +101,7 @@ export const getAdminAuth = () => {
   if (!app) {
     throw new Error("Firebase Admin is not initialized");
   }
-  return admin.auth(app);
+  return getAuth(app);
 };
 
 export const getFirestoreDb = () => {
@@ -100,11 +112,11 @@ export const getFirestoreDb = () => {
   if (!app) {
     throw new Error("Firebase Admin is not initialized");
   }
-  return admin.firestore(app);
+  return getFirestore(app);
 };
 
-export const FieldValue = admin.firestore?.FieldValue || AdminFieldValue;
-export const Timestamp = admin.firestore?.Timestamp || AdminTimestamp;
+export const FieldValue = AdminFieldValue;
+export const Timestamp = AdminTimestamp;
 
 export { admin };
 export default admin;

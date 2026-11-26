@@ -1,112 +1,118 @@
-import adminModule from "firebase-admin";
+// Firebase Admin setup for firebase-admin v12+ (this project uses v14).
+//
+// v14 removed the old namespace API (admin.firestore(), admin.credential.cert()),
+// which made this file silently fall back to a fake in-memory database: every
+// server read/write (login, signup, events, communities...) did nothing, and
+// Google login crashed with "this.collection.where(...).limit is not a function".
+//
+// Credentials (first match wins):
+//   1. FIREBASE_SERVICE_ACCOUNT_JSON  - full service-account JSON (recommended on Render)
+//   2. GOOGLE_APPLICATION_CREDENTIALS - path to a service-account file
+//   3. none - only works against the Firestore emulator (FIRESTORE_EMULATOR_HOST)
+import { initializeApp, getApps, cert, applicationDefault } from "firebase-admin/app";
+import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import logger from "../utils/logger.js";
 
-const admin = adminModule?.default || adminModule || {};
+const isJestTest = process.env.NODE_ENV === "test" && typeof process.env.JEST_WORKER_ID !== "undefined";
 
-let firebaseApp = null;
-let firestoreDb = null;
-let firebaseAuth = null;
+const projectId = process.env.FIREBASE_PROJECT_ID || "clgjone";
 
-const initializeFirebaseAdmin = () => {
-  const apps = Array.isArray(admin.apps) ? admin.apps : (admin?.default?.apps || []);
-  if (apps.length > 0) {
-    firebaseApp = typeof admin.app === "function" ? admin.app() : admin?.default?.app?.();
-    firestoreDb = typeof admin.firestore === "function" ? admin.firestore() : admin?.default?.firestore?.();
-    firebaseAuth = typeof admin.auth === "function" ? admin.auth() : admin?.default?.auth?.();
-    return { admin, firebaseApp, firestoreDb, firebaseAuth };
-  }
-
-  const projectId = process.env.FIREBASE_PROJECT_ID || "clgjone";
+const buildAppOptions = () => {
   const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-
-  try {
-    const initializeAppFn = typeof admin.initializeApp === "function"
-      ? admin.initializeApp.bind(admin)
-      : admin?.default?.initializeApp?.bind(admin.default);
-
-    const credentialCertFn = admin?.credential?.cert || admin?.default?.credential?.cert;
-    const credentialAppDefaultFn = admin?.credential?.applicationDefault || admin?.default?.credential?.applicationDefault;
-
-    if (initializeAppFn) {
-      if (serviceAccountJson && credentialCertFn) {
-        const parsed = typeof serviceAccountJson === "string" ? JSON.parse(serviceAccountJson) : serviceAccountJson;
-        firebaseApp = initializeAppFn({
-          credential: credentialCertFn(parsed),
-          projectId: parsed.project_id || projectId,
-        });
-        logger.info("Firebase Admin initialized via service account credentials.");
-      } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS && credentialAppDefaultFn) {
-        firebaseApp = initializeAppFn({
-          credential: credentialAppDefaultFn(),
-          projectId,
-        });
-        logger.info("Firebase Admin initialized via Application Default Credentials.");
-      } else {
-        firebaseApp = initializeAppFn({
-          projectId,
-        });
-        logger.info(`Firebase Admin initialized with project ID: ${projectId}`);
-      }
+  if (serviceAccountJson) {
+    const parsed = JSON.parse(serviceAccountJson);
+    // Env-var editors often turn the key's newlines into literal "\n"
+    if (typeof parsed.private_key === "string") {
+      parsed.private_key = parsed.private_key.replace(/\\n/g, "\n");
     }
-  } catch (error) {
-    logger.warn(`Firebase Admin default initialization: ${error.message}`);
-    try {
-      const initializeAppFn = typeof admin.initializeApp === "function"
-        ? admin.initializeApp.bind(admin)
-        : admin?.default?.initializeApp?.bind(admin.default);
-      if (initializeAppFn) {
-        firebaseApp = initializeAppFn({ projectId });
-      }
-    } catch (e) {
-      logger.error(`Failed to initialize Firebase Admin fallback: ${e.message}`);
-    }
+    logger.info("Firebase Admin: using FIREBASE_SERVICE_ACCOUNT_JSON credentials.");
+    return { credential: cert(parsed), projectId: parsed.project_id || projectId };
   }
 
-  try {
-    firestoreDb = typeof admin.firestore === "function" ? admin.firestore() : admin?.default?.firestore?.();
-    firebaseAuth = typeof admin.auth === "function" ? admin.auth() : admin?.default?.auth?.();
-  } catch (e) {
-    logger.warn(`Could not attach firestore/auth references: ${e.message}`);
+  if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+    logger.info("Firebase Admin: using GOOGLE_APPLICATION_CREDENTIALS.");
+    return { credential: applicationDefault(), projectId };
   }
 
-  // Ensure safe fallback structures for unit tests and local sandboxes
-  if (!firebaseAuth) {
-    firebaseAuth = {
-      verifyIdToken: async () => {
-        throw new Error("Firebase Auth not initialized");
-      },
-      getUserByEmail: async () => null,
-      createUser: async () => ({ uid: `fb_${Date.now()}` }),
-      createCustomToken: async (uid) => `custom_token_${uid}`,
-    };
+  if (process.env.FIRESTORE_EMULATOR_HOST) {
+    logger.info(`Firebase Admin: using Firestore emulator at ${process.env.FIRESTORE_EMULATOR_HOST}.`);
+  } else if (process.env.NODE_ENV !== "test") {
+    logger.error(
+      "Firebase Admin: NO CREDENTIALS. Set FIREBASE_SERVICE_ACCOUNT_JSON on the server - " +
+        "database calls and token checks will fail until you do."
+    );
   }
-
-  if (!firestoreDb) {
-    firestoreDb = {
-      collection: () => ({
-        doc: () => ({
-          get: async () => ({ exists: false, data: () => ({}) }),
-          set: async () => {},
-          update: async () => {},
-          collection: () => ({
-            add: async () => ({ id: `doc_${Date.now()}` }),
-          }),
-        }),
-        add: async () => ({ id: `doc_${Date.now()}` }),
-        where: () => ({
-          get: async () => ({ empty: true, docs: [] }),
-          where: () => ({
-            get: async () => ({ empty: true, docs: [] }),
-          }),
-        }),
-      }),
-    };
-  }
-
-  return { admin, firebaseApp, firestoreDb, firebaseAuth };
+  return { projectId };
 };
 
-const instances = initializeFirebaseAdmin();
+const firebaseApp = getApps().length > 0 ? getApps()[0] : initializeApp(buildAppOptions());
+
+// Unit tests (no emulator) get a tiny empty in-memory stand-in, exactly like
+// before. The real server NEVER uses this - it always talks to Firestore.
+const createUnitTestDb = () => {
+  const emptySnap = { empty: true, size: 0, docs: [], forEach: () => {} };
+  const query = () => ({
+    where: query,
+    orderBy: query,
+    limit: query,
+    get: async () => emptySnap,
+    count: () => ({ get: async () => ({ data: () => ({ count: 0 }) }) }),
+  });
+  const docRef = () => ({
+    get: async () => ({ exists: false, data: () => undefined }),
+    set: async () => {},
+    update: async () => {},
+    delete: async () => {},
+    collection: () => collectionRef(),
+  });
+  const collectionRef = () => ({
+    ...query(),
+    doc: docRef,
+    add: async () => ({ id: `doc_${Date.now()}` }),
+  });
+  return { collection: collectionRef, settings: () => {} };
+};
+
+const firestoreDb =
+  isJestTest && !process.env.FIRESTORE_EMULATOR_HOST ? createUnitTestDb() : getFirestore(firebaseApp);
+// firebase-admin/auth can't be loaded inside Jest on Node < 24.9 (its "jose"
+// dependency is ESM-only), so unit tests get a stand-in they spy on instead.
+let firebaseAuth;
+if (isJestTest) {
+  firebaseAuth = {
+    verifyIdToken: async () => {
+      throw new Error("Firebase Auth not available in unit tests");
+    },
+    getUserByEmail: async () => null,
+    createUser: async () => ({ uid: `fb_${Date.now()}` }),
+    updateUser: async () => ({}),
+    deleteUser: async () => {},
+    createCustomToken: async (uid) => `custom_token_${uid}`,
+  };
+} else {
+  const { getAuth } = await import("firebase-admin/auth");
+  firebaseAuth = getAuth(firebaseApp);
+}
+
+// Some documents may contain undefined fields (e.g. optional profile values)
+try {
+  firestoreDb.settings({ ignoreUndefinedProperties: true });
+} catch {
+  // settings() can only be called once - safe to ignore on hot reload
+}
+
+// Compatibility object: the repositories read `admin.firestore.FieldValue`
+// (old v8-style access), so keep that shape without the removed namespace API.
+const firestoreCompat = () => firestoreDb;
+firestoreCompat.FieldValue = FieldValue;
+firestoreCompat.Timestamp = Timestamp;
+
+const admin = {
+  firestore: firestoreCompat,
+  auth: () => firebaseAuth,
+  app: () => firebaseApp,
+  apps: getApps(),
+};
 
 export { admin, firebaseApp, firestoreDb, firebaseAuth };
 export default admin;

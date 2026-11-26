@@ -17,6 +17,7 @@ import {
   RotateCcw,
   Search,
   X,
+  FileText,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
@@ -32,7 +33,9 @@ import {
   getOrCreatePersonalChat,
   sendPersonalChatMessage,
   sendCommunityChatMessage,
+  markPersonalChatRead,
 } from "@/services/firestore/chats";
+import { uploadChatAttachment, getAttachmentKind, MAX_ATTACHMENT_BYTES } from "@/utils/cloudinary";
 import {
   Dialog,
   DialogContent,
@@ -42,6 +45,20 @@ import {
 } from "@/components/ui/dialog";
 
 const getSenderId = (message) => message?.sender?._id || message?.sender || "";
+
+// Firestore community_rooms/{id} for a community chat - used for both
+// listening and sending so they always match.
+const getCommunityRoomKey = (community) =>
+  community?.roomId ||
+  community?.name?.toLowerCase().replace(/[^a-z0-9]+/g, "-") ||
+  community?._id ||
+  "global";
+
+const isPdfAttachment = (msg) =>
+  msg.type === "pdf" ||
+  msg.media?.kind === "pdf" ||
+  msg.media?.mimeType === "application/pdf" ||
+  /\.pdf($|\?)/i.test(msg.media?.url || msg.fileUrl || "");
 
 const formatTime = (dateString) => {
   if (!dateString) return "";
@@ -73,7 +90,19 @@ const MessageBubble = React.memo(({ msg, isMe, mode, onRetry }) => {
           </span>
         )}
 
-        {(msg.media?.url || msg.media?.data || msg.imageUrl) && (
+        {(msg.media?.url || msg.media?.data || msg.imageUrl) && isPdfAttachment(msg) && (
+          <a
+            href={msg.media?.url || msg.fileUrl || msg.imageUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mb-2 flex items-center gap-2 rounded-lg border border-black/10 bg-white/60 px-3 py-2 text-[#242424] hover:bg-white"
+          >
+            <FileText className="w-5 h-5 text-[#C65D3A] shrink-0" />
+            <span className="truncate font-medium">{msg.media?.name || msg.fileName || "Document.pdf"}</span>
+          </a>
+        )}
+
+        {(msg.media?.url || msg.media?.data || msg.imageUrl) && !isPdfAttachment(msg) && (
           <div className="mb-2 rounded-lg overflow-hidden border border-black/10">
             <img
               src={msg.media?.url || msg.media?.data || msg.imageUrl}
@@ -378,8 +407,14 @@ const Chat = () => {
       getOrCreatePersonalChat(currentUid, peerId)
         .then((chat) => {
           if (abortController.signal.aborted) return;
+          // Opening the chat clears my unread badge (on web and mobile)
+          markPersonalChatRead(chat.id, currentUid);
           unsubFirestore = subscribeToChatMessages(chat.id, (liveMessages) => {
             if (abortController.signal.aborted || !liveMessages?.length) return;
+            // A new message from the other person arrived while this chat is open
+            if (liveMessages[liveMessages.length - 1]?.senderId === peerId) {
+              markPersonalChatRead(chat.id, currentUid);
+            }
             setMessages((prev) => {
               const pending = prev.filter((m) => m.status === "pending" || m.status === "failed");
               const messageMap = new Map();
@@ -405,11 +440,7 @@ const Chat = () => {
           console.warn("[Firestore Chat] Error initializing personal listener:", e);
         });
     } else if (mode === "community" && selectedCommunity) {
-      const roomKey =
-        selectedCommunity.roomId ||
-        selectedCommunity.name?.toLowerCase().replace(/[^a-z0-9]+/g, "-") ||
-        selectedCommunity._id ||
-        "global";
+      const roomKey = getCommunityRoomKey(selectedCommunity);
 
       unsubFirestore = subscribeToCommunityMessages(roomKey, (liveMessages) => {
         if (abortController.signal.aborted || !liveMessages?.length) return;
@@ -656,15 +687,12 @@ const Chat = () => {
 
     try {
       let res;
+      // The browser write below is what actually saves the message in Firestore
+      // (shared with the mobile app). The api.post call is kept for the server's
+      // socket/notification side.
       if (mode === "community" && selectedCommunity) {
-        const roomKey =
-          selectedCommunity.roomId ||
-          selectedCommunity.name?.toLowerCase().replace(/[^a-z0-9]+/g, "-") ||
-          selectedCommunity._id ||
-          "global";
-
         sendCommunityChatMessage({
-          roomId: roomKey,
+          roomId: getCommunityRoomKey(selectedCommunity),
           senderId: user?.uid || user?._id,
           senderName: user?.name,
           senderAvatarUrl: user?.avatarUrl || user?.profileImage,
@@ -813,27 +841,35 @@ const Chat = () => {
     }
   };
 
-  const handleFileUpload = (e) => {
+  const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
+    if (e.target) e.target.value = ""; // allow picking the same file again
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
+    if (!getAttachmentKind(file)) {
+      toast({ title: "Unsupported file", description: "Only images and PDF files can be shared.", variant: "destructive" });
+      return;
+    }
+    if (file.size > MAX_ATTACHMENT_BYTES) {
       toast({ title: "File too large", description: "Maximum file size is 5MB.", variant: "destructive" });
       return;
     }
 
+    // Upload to Cloudinary (same as mobile) and keep only the link.
     setIsUploading(true);
-    const reader = new FileReader();
-    reader.onload = () => {
-      setAttachedMedia({
-        name: file.name,
-        data: reader.result,
-        type: file.type,
-      });
-      setIsUploading(false);
+    try {
+      const myId = user?.uid || user?._id;
+      const media =
+        mode === "community"
+          ? await uploadChatAttachment(file, { scope: "community", key: getCommunityRoomKey(selectedCommunity) })
+          : await uploadChatAttachment(file, { scope: "personal", key: [myId, peerId].sort().join("_") });
+      setAttachedMedia(media);
       toast({ title: "Attachment ready", description: file.name });
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      toast({ title: "Upload failed", description: err.message || "Please try again.", variant: "destructive" });
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const handleReportUser = () => {
@@ -1197,7 +1233,7 @@ const Chat = () => {
                       type="file"
                       className="hidden"
                       onChange={handleFileUpload}
-                      accept="image/*,.pdf,.doc,.docx"
+                      accept="image/*,.pdf"
                     />
                     <button
                       type="button"

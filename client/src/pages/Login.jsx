@@ -8,12 +8,17 @@ import { Mail, Lock, ArrowLeft, ShieldCheck } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { api } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
-import { GoogleAuthButton } from "@/components/GoogleAuthButton";
+import { FirebaseGoogleButton, describeAuthError } from "@/components/FirebaseGoogleButton";
 
 const Login = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { user, signIn, loading: authLoading } = useAuth();
+  const { user, signIn, signInWithEmail, signInWithGoogle, loading: authLoading } = useAuth();
+
+  const goAfterLogin = (profile) => {
+    toast({ title: "Welcome back!" });
+    navigate(profile?.profileCompleted ? "/dashboard" : "/profile-setup");
+  };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -39,49 +44,43 @@ const Login = () => {
     }
     setLoading(true);
     try {
-      const data = await api.post("/api/auth/login", {
-        email,
-        password,
-      });
-      signIn(data.token, data);
-      toast({
-        title: "Welcome back!",
-      });
-      if (!data.profileCompleted) {
-        navigate("/profile-setup");
-      } else {
-        navigate("/dashboard");
+      // 1. Firebase Auth - the same email/password account as the mobile app
+      const profile = await signInWithEmail(email.trim(), password);
+      if (!profile) throw new Error("Could not load your profile. Please try again.");
+      goAfterLogin(profile);
+    } catch (firebaseError) {
+      const code = firebaseError?.code || "";
+      const maybeOldWebAccount =
+        code === "auth/user-not-found" ||
+        code === "auth/invalid-credential" ||
+        code === "auth/invalid-login-credentials";
+      if (!maybeOldWebAccount) {
+        toast({ title: describeAuthError(firebaseError, "Login failed"), variant: "destructive" });
+        setLoading(false);
+        return;
       }
-    } catch (error) {
-      toast({
-        title: error.message || "Invalid credentials",
-        variant: "destructive",
-      });
+      // 2. Older website-only accounts (password stored by the website server)
+      try {
+        const data = await api.post("/api/auth/login", { email, password });
+        signIn(data.token, data);
+        goAfterLogin(data);
+      } catch {
+        toast({ title: describeAuthError(firebaseError, "Invalid credentials"), variant: "destructive" });
+      }
     } finally {
       setLoading(false);
     }
   };
 
-  const handleGoogleAuthSuccess = async (googleToken) => {
+  const handleGoogleLogin = async () => {
     setLoading(true);
     try {
-      const data = await api.post("/api/auth/google", {
-        token: googleToken,
-      });
-      signIn(data.token, data);
-      toast({
-        title: "Welcome back!",
-      });
-      if (!data.profileCompleted) {
-        navigate("/profile-setup");
-      } else {
-        navigate("/dashboard");
-      }
+      const profile = await signInWithGoogle();
+      if (!profile) throw new Error("Could not load your profile. Please try again.");
+      goAfterLogin(profile);
     } catch (error) {
-      toast({
-        title: error.message || "Google login failed",
-        variant: "destructive",
-      });
+      const message = describeAuthError(error, "Google login failed");
+      if (message) toast({ title: message, variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -156,19 +155,7 @@ const Login = () => {
           <p className="text-xs text-[#74706A] mb-6">Enter your student credentials to continue</p>
 
           <div className="w-full mb-5 flex justify-center">
-            <GoogleAuthButton
-              onSuccess={handleGoogleAuthSuccess}
-              onError={() => {
-                toast({
-                  title: "Google login failed",
-                  variant: "destructive",
-                });
-              }}
-              theme="outline"
-              size="large"
-              text="signin_with"
-              width={350}
-            />
+            <FirebaseGoogleButton onClick={handleGoogleLogin} loading={loading} label="Sign in with Google" />
           </div>
 
           <div className="flex items-center gap-4 mb-5">

@@ -4,6 +4,8 @@ import {
   getDocs,
   setDoc,
   addDoc,
+  updateDoc,
+  increment,
   query,
   where,
   orderBy,
@@ -12,6 +14,39 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { db } from "@/firebase";
+
+/**
+ * Message type in the same words the mobile app uses: "text" | "image" | "pdf".
+ * Accepts the Cloudinary upload result ({ url, kind, mimeType, name }).
+ */
+export const getMessageType = (media) => {
+  if (!media?.url) return "text";
+  if (
+    media.kind === "pdf" ||
+    media.mimeType === "application/pdf" ||
+    /\.pdf($|\?)/i.test(media.name || media.url)
+  ) {
+    return "pdf";
+  }
+  return "image";
+};
+
+/** Message fields for an attachment - same shape the mobile app writes. */
+const buildMediaFields = (media) => {
+  const type = getMessageType(media);
+  if (type === "text") {
+    return { type, imageUrl: null, fileUrl: null, fileName: null };
+  }
+  return {
+    type,
+    imageUrl: type === "image" ? media.url : null,
+    fileUrl: media.url,
+    fileName: media.name || (type === "pdf" ? "document.pdf" : "image.jpg"),
+  };
+};
+
+const getPreviewText = (content, type) =>
+  content || (type === "pdf" ? "📄 PDF" : type === "image" ? "📷 Image" : "");
 
 /**
  * Deterministically find or create a 1:1 chat between two user UIDs
@@ -160,10 +195,7 @@ export const sendPersonalChatMessage = async ({
     content: content || "",
     timestamp: serverTimestamp(),
     isRead: false,
-    type: media?.mimeType?.startsWith("image/") ? "image" : (media?.mimeType?.includes("pdf") ? "pdf" : "text"),
-    imageUrl: media?.url || null,
-    fileUrl: media?.url || null,
-    fileName: media?.name || null,
+    ...buildMediaFields(media),
     isEdited: false,
     isDeleted: false,
   };
@@ -174,21 +206,33 @@ export const sendPersonalChatMessage = async ({
 
   const docRef = await addDoc(messagesCol, messageData);
 
-  // Update chat summary
+  // Update chat summary. updateDoc (not setDoc) so "unreadCounts.<uid>" is a
+  // nested path that adds 1 - setDoc would create a junk field named
+  // "unreadCounts.<uid>" and the mobile badge would never change.
   const chatDocRef = doc(db, "chats", chatId);
-  await setDoc(
-    chatDocRef,
-    {
-      lastMessage: content || (media ? "[Attachment]" : ""),
-      lastMessageTime: serverTimestamp(),
-      ...(receiverId
-        ? {
-            [`unreadCounts.${receiverId}`]: 1,
-          }
-        : {}),
-    },
-    { merge: true }
-  );
+  await updateDoc(chatDocRef, {
+    lastMessage: getPreviewText(content, messageData.type),
+    lastMessageTime: serverTimestamp(),
+    ...(receiverId ? { [`unreadCounts.${receiverId}`]: increment(1) } : {}),
+  });
+
+  // "Shared files" list used by the mobile app
+  if (messageData.fileUrl) {
+    try {
+      await addDoc(collection(db, "chat_media"), {
+        chatId,
+        messageId: docRef.id,
+        senderId,
+        senderName: messageData.senderName,
+        fileUrl: messageData.fileUrl,
+        fileName: messageData.fileName,
+        type: messageData.type,
+        timestamp: serverTimestamp(),
+      });
+    } catch (e) {
+      console.warn("[Firestore chats] Failed to write chat_media record:", e);
+    }
+  }
 
   // Send push trigger notification document for mobile app
   if (receiverId) {
@@ -197,7 +241,7 @@ export const sendPersonalChatMessage = async ({
         receiverId,
         senderId,
         senderName: senderName || "Student",
-        preview: content || (media ? "[Attachment]" : "New message"),
+        preview: getPreviewText(content, messageData.type) || "New message",
         createdAt: serverTimestamp(),
       });
     } catch (e) {
@@ -263,18 +307,33 @@ export const sendCommunityChatMessage = async ({
     content: content || "",
     timestamp: serverTimestamp(),
     isRead: true,
-    type: media?.mimeType?.startsWith("image/") ? "image" : (media?.mimeType?.includes("pdf") ? "pdf" : "text"),
-    imageUrl: media?.url || null,
-    fileUrl: media?.url || null,
-    fileName: media?.name || null,
+    ...buildMediaFields(media),
   };
 
   const docRef = await addDoc(messagesCol, messageData);
 
+  // "Shared files" list used by the mobile app
+  if (messageData.fileUrl) {
+    try {
+      await addDoc(collection(db, "community_media"), {
+        roomId: normRoom,
+        messageId: docRef.id,
+        senderId,
+        senderName: messageData.senderName,
+        fileUrl: messageData.fileUrl,
+        fileName: messageData.fileName,
+        type: messageData.type,
+        timestamp: serverTimestamp(),
+      });
+    } catch (e) {
+      console.warn("[Firestore community] Failed to write community_media record:", e);
+    }
+  }
+
   await setDoc(
     roomDocRef,
     {
-      lastMessage: content || (media ? "[Attachment]" : ""),
+      lastMessage: getPreviewText(content, messageData.type),
       lastMessageTime: serverTimestamp(),
       updatedAt: serverTimestamp(),
     },
@@ -282,4 +341,16 @@ export const sendCommunityChatMessage = async ({
   );
 
   return { id: docRef.id, ...messageData };
+};
+
+/**
+ * Reset my unread counter for a 1:1 chat (same field the mobile app reads).
+ */
+export const markPersonalChatRead = async (chatId, uid) => {
+  if (!chatId || !uid) return;
+  try {
+    await updateDoc(doc(db, "chats", chatId), { [`unreadCounts.${uid}`]: 0 });
+  } catch (e) {
+    console.warn("[Firestore chats] Failed to reset unread count:", e);
+  }
 };

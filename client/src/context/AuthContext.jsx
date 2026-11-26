@@ -29,6 +29,7 @@ const AuthContext = createContext({
   updateUser: () => {},
   refreshUser: async () => {},
   signInWithGoogle: async () => {},
+  signInWithEmail: async () => {},
   sendPasswordReset: async () => {},
 });
 
@@ -250,8 +251,15 @@ export const AuthProvider = ({ children }) => {
     return userData;
   };
 
+  // Firebase Auth sign-in = the SAME account (same uid) the mobile app uses,
+  // so the user's existing profile, chats and connections load on the website.
   const signInWithGoogle = async () => {
     const userCredential = await signInWithPopup(auth, googleProvider);
+    return syncUserFromFirebase(userCredential.user);
+  };
+
+  const signInWithEmail = async (email, password) => {
+    const userCredential = await signInWithEmailAndPassword(auth, email, password);
     return syncUserFromFirebase(userCredential.user);
   };
 
@@ -311,6 +319,7 @@ export const AuthProvider = ({ children }) => {
         signIn,
         signUp,
         signInWithGoogle,
+        signInWithEmail,
         sendPasswordReset,
         signOut,
         updateUser,

@@ -8,12 +8,12 @@ import { Mail, Lock, User, ArrowLeft, Phone, ShieldCheck, CheckCircle2 } from "l
 import { useToast } from "@/hooks/use-toast";
 import { api } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
-import { GoogleAuthButton } from "@/components/GoogleAuthButton";
+import { FirebaseGoogleButton, describeAuthError } from "@/components/FirebaseGoogleButton";
 
 const Signup = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { user, signUp, loading: authLoading } = useAuth();
+  const { user, signUp, signInWithGoogle, loading: authLoading } = useAuth();
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -78,22 +78,23 @@ const Signup = () => {
     }
   };
 
-  const handleGoogleAuthSuccess = async (googleToken) => {
+  // Same Firebase Google account as the mobile app. If this Google account
+  // already exists (e.g. made on the phone), it simply logs in with its data.
+  const handleGoogleSignup = async () => {
     setLoading(true);
     try {
-      const data = await api.post("/api/auth/google", {
-        token: googleToken,
-      });
-      signUp(data.token, data);
-      toast({
-        title: "Welcome to ClgJone! Let's set up your profile.",
-      });
-      navigate("/profile-setup");
+      const profile = await signInWithGoogle();
+      if (!profile) throw new Error("Could not load your profile. Please try again.");
+      if (profile.profileCompleted) {
+        toast({ title: "You already have an account - welcome back!" });
+        navigate("/dashboard");
+      } else {
+        toast({ title: "Welcome to ClgJone! Let's set up your profile." });
+        navigate("/profile-setup");
+      }
     } catch (error) {
-      toast({
-        title: error.message || "Google signup failed",
-        variant: "destructive",
-      });
+      const message = describeAuthError(error, "Google signup failed");
+      if (message) toast({ title: message, variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -179,19 +180,7 @@ const Signup = () => {
           <p className="text-xs text-[#74706A] mb-6">Join your campus network to discover roommates and clubs</p>
 
           <div className="w-full mb-5 flex justify-center">
-            <GoogleAuthButton
-              onSuccess={handleGoogleAuthSuccess}
-              onError={() => {
-                toast({
-                  title: "Google signup failed",
-                  variant: "destructive",
-                });
-              }}
-              theme="outline"
-              size="large"
-              text="signup_with"
-              width={350}
-            />
+            <FirebaseGoogleButton onClick={handleGoogleSignup} loading={loading} label="Sign up with Google" />
           </div>
 
           <div className="flex items-center gap-4 mb-5">

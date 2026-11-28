@@ -1,7 +1,8 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { useToast } from "@/hooks/use-toast";
+import { useToast } from "@/hooks/useToast";
+import { subscribeToRoommates } from "@/services/firestore/roommates";
 import {
   useUsersQuery,
   useConnectionsQuery,
@@ -19,7 +20,7 @@ import {
   Home,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getConnectionStatus } from "@/utils/utils";
+import { getConnectionStatus } from "@/utils/helpers";
 import ConnectionActions from "@/components/ConnectionActions";
 
 const budgetOptions = [
@@ -88,6 +89,19 @@ const Roommates = () => {
   const { toast } = useToast();
 
   const [actionLoadingId, setActionLoadingId] = useState(null);
+  const [firestoreRoommates, setFirestoreRoommates] = useState([]);
+
+  useEffect(() => {
+    const unsub = subscribeToRoommates(
+      (profiles) => {
+        setFirestoreRoommates(profiles || []);
+      },
+      (err) => console.warn("[Firestore Roommates] Live sync fallback:", err)
+    );
+    return () => {
+      if (typeof unsub === "function") unsub();
+    };
+  }, []);
 
   // Cached data queries
   const { data: candidates = [], isLoading: loadingCandidates } = useUsersQuery();
@@ -95,6 +109,26 @@ const Roommates = () => {
   const { data: savedIds = [] } = useSavedProfilesQuery();
   const toggleSaveMutation = useToggleSaveMutation();
   const connectionMutation = useConnectionMutation();
+
+  // Combine and deduplicate candidates from API and Firestore
+  const allCandidates = useMemo(() => {
+    const map = new Map();
+    candidates.forEach((c) => {
+      const id = c.uid || c._id || c.id;
+      if (id) map.set(id.toString(), c);
+    });
+    firestoreRoommates.forEach((fr) => {
+      const id = fr.userId || fr.uid || fr._id;
+      if (id && (!user || (id !== user.uid && id !== user._id))) {
+        if (!map.has(id.toString())) {
+          map.set(id.toString(), fr);
+        } else {
+          map.set(id.toString(), { ...map.get(id.toString()), ...fr });
+        }
+      }
+    });
+    return Array.from(map.values());
+  }, [candidates, firestoreRoommates, user]);
 
   // Filters
   const [searchArea, setSearchArea] = useState("");
@@ -106,8 +140,9 @@ const Roommates = () => {
 
   // Compatibility ranking and filtering
   const processedRoommates = useMemo(() => {
-    return candidates
-      .filter((c) => c._id !== user?._id)
+    const currentUserId = user?.uid || user?._id;
+    return allCandidates
+      .filter((c) => (c.uid || c._id) !== currentUserId)
       .map((c) => {
         const compatibility = calcCompatibility(user, c);
         const budget = c.preferences?.budgetRange || "Flexible";
@@ -157,7 +192,7 @@ const Roommates = () => {
         return true;
       })
       .sort((a, b) => b.compatibility - a.compatibility);
-  }, [candidates, user, searchArea, selectedBudget, selectedSleep, selectedCleanliness]);
+  }, [allCandidates, user, searchArea, selectedBudget, selectedSleep, selectedCleanliness]);
 
   const handleSendConnection = async (targetUserId) => {
     if (!targetUserId || actionLoadingId) return;

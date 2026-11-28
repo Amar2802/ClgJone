@@ -5,10 +5,27 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useNavigate } from "react-router-dom";
 import { Mail, Lock, User, ArrowLeft, Phone, ShieldCheck, CheckCircle2 } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
+import { useToast } from "@/hooks/useToast";
 import { api } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
 import { GoogleAuthButton } from "@/components/GoogleAuthButton";
+import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { auth, isFirebaseConfigured } from "@/config/firebase";
+
+const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
+
+const getFirebaseSignupError = (error) => {
+  switch (error?.code) {
+    case "auth/email-already-in-use":
+      return "An account with this email already exists. Please log in.";
+    case "auth/invalid-email":
+      return "Please enter a valid email address.";
+    case "auth/weak-password":
+      return "Password must be at least 6 characters.";
+    default:
+      return error?.message || "Signup failed";
+  }
+};
 
 const Signup = () => {
   const navigate = useNavigate();
@@ -40,9 +57,20 @@ const Signup = () => {
 
   const handleSignup = async (e) => {
     e.preventDefault();
-    if (!form.name || !form.email || !form.password) {
+    const trimmedName = form.name.trim();
+    const normalizedEmail = form.email.trim().toLowerCase();
+    const trimmedPhone = form.phone.trim();
+
+    if (!trimmedName || !normalizedEmail || !form.password) {
       toast({
         title: "Please fill in all required fields",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      toast({
+        title: "Please enter a valid email address",
         variant: "destructive",
       });
       return;
@@ -54,23 +82,34 @@ const Signup = () => {
       });
       return;
     }
+    if (!isFirebaseConfigured || !auth) {
+      toast({
+        title: "Authentication service is not configured",
+        variant: "destructive",
+      });
+      return;
+    }
 
     setLoading(true);
     try {
-      const data = await api.post("/api/auth/signup", {
-        name: form.name,
-        email: form.email,
-        password: form.password,
-        phone: form.phone,
+      const credential = await createUserWithEmailAndPassword(auth, normalizedEmail, form.password);
+      if (trimmedName) {
+        await updateProfile(credential.user, { displayName: trimmedName });
+      }
+      const idToken = await credential.user.getIdToken();
+      localStorage.setItem("token", idToken);
+      const data = await api.post("/api/auth/session", {
+        name: trimmedName,
+        phone: trimmedPhone,
       });
-      signUp(data.token, data);
+      signUp(idToken, data);
       toast({
         title: "Account created! Let's set up your profile.",
       });
       navigate("/profile-setup");
     } catch (error) {
       toast({
-        title: error.message || "Signup failed",
+        title: getFirebaseSignupError(error),
         variant: "destructive",
       });
     } finally {
@@ -78,17 +117,23 @@ const Signup = () => {
     }
   };
 
-  const handleGoogleAuthSuccess = async (googleToken) => {
+  const handleGoogleAuthSuccess = async (idToken, firebaseUser) => {
     setLoading(true);
     try {
-      const data = await api.post("/api/auth/google", {
-        token: googleToken,
+      localStorage.setItem("token", idToken);
+      const data = await api.post("/api/auth/session", {
+        name: firebaseUser?.displayName || "",
+        photoURL: firebaseUser?.photoURL || "",
       });
-      signUp(data.token, data);
+      signUp(idToken, data);
       toast({
         title: "Welcome to ClgJone! Let's set up your profile.",
       });
-      navigate("/profile-setup");
+      if (!data.profileCompleted) {
+        navigate("/profile-setup");
+      } else {
+        navigate("/dashboard");
+      }
     } catch (error) {
       toast({
         title: error.message || "Google signup failed",
@@ -181,16 +226,14 @@ const Signup = () => {
           <div className="w-full mb-5 flex justify-center">
             <GoogleAuthButton
               onSuccess={handleGoogleAuthSuccess}
-              onError={() => {
+              onError={(message) => {
                 toast({
-                  title: "Google signup failed",
+                  title: message || "Google signup failed",
                   variant: "destructive",
                 });
               }}
-              theme="outline"
-              size="large"
               text="signup_with"
-              width={350}
+              disabled={loading}
             />
           </div>
 
@@ -225,11 +268,18 @@ const Signup = () => {
                 <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#74706A]" />
                 <Input
                   id="email"
+                  name="email"
                   type="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   placeholder="you@student.edu"
                   className="pl-10 h-11 bg-[#FAF7F2] border-[#DED7CC] rounded-xl text-xs text-[#242424]"
                   value={form.email}
                   onChange={(e) => update("email", e.target.value)}
+                  onBlur={() => update("email", form.email.trim())}
                 />
               </div>
             </div>
@@ -259,7 +309,9 @@ const Signup = () => {
                 <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#74706A]" />
                 <Input
                   id="password"
+                  name="password"
                   type="password"
+                  autoComplete="new-password"
                   placeholder="•••••••• (min. 6 characters)"
                   className="pl-10 h-11 bg-[#FAF7F2] border-[#DED7CC] rounded-xl text-xs text-[#242424]"
                   value={form.password}

@@ -1,3 +1,5 @@
+import { auth } from "@/config/firebase";
+
 const BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
 const AUTH_PATHS = [
@@ -12,23 +14,37 @@ const AUTH_PATHS = [
 const isAuthPath = (path = "") =>
   AUTH_PATHS.some((authPath) => path.startsWith(authPath));
 
+async function getAuthToken() {
+  if (auth?.currentUser) {
+    try {
+      const freshToken = await auth.currentUser.getIdToken();
+      if (freshToken) {
+        localStorage.setItem("token", freshToken);
+        return freshToken;
+      }
+    } catch {
+      // Fall back to stored token
+    }
+  }
+  return localStorage.getItem("token");
+}
+
 async function request(path, options = {}) {
-  const token = localStorage.getItem("token");
+  const token = await getAuthToken();
   const headers = new Headers(options.headers);
 
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  if (options.body && !(options.body instanceof FormData)) {
+  const fetchOptions = { ...options, headers };
+
+  if (fetchOptions.body && !(fetchOptions.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
-    options.body = JSON.stringify(options.body);
+    fetchOptions.body = JSON.stringify(fetchOptions.body);
   }
 
-  const response = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    headers,
-  });
+  const response = await fetch(`${BASE_URL}${path}`, fetchOptions);
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
@@ -53,8 +69,6 @@ async function request(path, options = {}) {
     error.data = errorData;
     error.errors = errorData.errors;
 
-    // Dispatch unauthorized event ONLY for authenticated, non-auth endpoints
-    // This prevents wrong credentials on /login or /signup from triggering global logout
     if (response.status === 401 && token && !isAuthPath(path)) {
       if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
         window.dispatchEvent(

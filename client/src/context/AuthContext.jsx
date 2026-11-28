@@ -1,4 +1,10 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
+import {
+  onAuthStateChanged,
+  signOut as firebaseSignOut,
+  getRedirectResult,
+} from "firebase/auth";
+import { auth, isFirebaseConfigured } from "@/config/firebase";
 import { api } from "@/services/api";
 import { initiateSocketConnection, disconnectSocket } from "@/utils/socket";
 import { isTokenExpired } from "@/utils/token";
@@ -34,19 +40,18 @@ export const AuthProvider = ({ children }) => {
   });
 
   const [loading, setLoading] = useState(() => {
+    if (isFirebaseConfigured && auth) {
+      return true;
+    }
     try {
       const token = localStorage.getItem("token");
-      // If there is a valid unexpired token, remain in loading state until verified
       return Boolean(token && !isTokenExpired(token));
     } catch {
       return false;
     }
   });
 
-  const fetchCurrentUser = async () => {
-    const token = localStorage.getItem("token");
-
-    // If there is no token or the token is already expired, clean up immediately
+  const syncUserFromToken = useCallback(async (token) => {
     if (!token || isTokenExpired(token)) {
       if (token) {
         localStorage.removeItem("token");
@@ -60,36 +65,49 @@ export const AuthProvider = ({ children }) => {
     try {
       const userData = await api.get("/api/users/me");
 
-      // Verify that this response corresponds to the active session token
       if (localStorage.getItem("token") === token) {
         setUser(userData);
         localStorage.setItem("user", JSON.stringify(userData));
-        if (userData?._id) {
-          initiateSocketConnection(userData._id);
+        const userId = userData?.uid || userData?._id;
+        if (userId) {
+          initiateSocketConnection(userId);
         }
       }
       return userData;
     } catch (error) {
       console.error("Failed to fetch current user:", error);
 
-      // Only act if the token we checked is still the active one
       if (localStorage.getItem("token") === token) {
-        // Clear authentication ONLY when the server confirms session is invalid or expired
         if (error.status === 401 || error.status === 403) {
           localStorage.removeItem("token");
           localStorage.removeItem("user");
           setUser(null);
           disconnectSocket();
+        } else if (error.status === 404 && auth?.currentUser) {
+          try {
+            const sessionData = await api.post("/api/auth/session", {
+              name: auth.currentUser.displayName || "",
+              photoURL: auth.currentUser.photoURL || "",
+            });
+            setUser(sessionData);
+            localStorage.setItem("user", JSON.stringify(sessionData));
+            const userId = sessionData?.uid || sessionData?._id;
+            if (userId) {
+              initiateSocketConnection(userId);
+            }
+            return sessionData;
+          } catch (sessionErr) {
+            console.error("Failed to initialize user session:", sessionErr);
+          }
         } else {
-          // Temporary network errors, server outages (e.g. Render spin-up 502/503), or 500s:
-          // Preserve the stored token and cached user session so users are not logged out
           const cached = localStorage.getItem("user");
           if (cached) {
             try {
               const cachedUserData = JSON.parse(cached);
               setUser(cachedUserData);
-              if (cachedUserData?._id) {
-                initiateSocketConnection(cachedUserData._id);
+              const userId = cachedUserData?.uid || cachedUserData?._id;
+              if (userId) {
+                initiateSocketConnection(userId);
               }
             } catch {
               // ignore json parse error
@@ -101,13 +119,69 @@ export const AuthProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  const fetchCurrentUser = useCallback(async () => {
+    if (auth?.currentUser) {
+      try {
+        const freshToken = await auth.currentUser.getIdToken();
+        if (freshToken) {
+          localStorage.setItem("token", freshToken);
+          return await syncUserFromToken(freshToken);
+        }
+      } catch {
+        // fallback to stored token
+      }
+    }
+    const token = localStorage.getItem("token");
+    return await syncUserFromToken(token);
+  }, [syncUserFromToken]);
 
   useEffect(() => {
-    fetchCurrentUser();
+    let unsubscribe = () => {};
 
-    // Listen for confirmed unauthorized events from api.js
-    const handleUnauthorized = () => {
+    if (isFirebaseConfigured && auth) {
+      getRedirectResult(auth).catch((err) => {
+        if (err?.code !== "auth/operation-not-supported-in-this-environment") {
+          console.error("Google redirect result error:", err);
+        }
+      });
+
+      unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+        if (firebaseUser) {
+          try {
+            const idToken = await firebaseUser.getIdToken();
+            localStorage.setItem("token", idToken);
+            await syncUserFromToken(idToken);
+          } catch (err) {
+            console.error("Firebase auth state sync error:", err);
+            setLoading(false);
+          }
+        } else {
+          localStorage.removeItem("token");
+          localStorage.removeItem("user");
+          setUser(null);
+          disconnectSocket();
+          setLoading(false);
+        }
+      });
+    } else {
+      fetchCurrentUser();
+    }
+
+    const handleUnauthorized = async () => {
+      if (auth?.currentUser) {
+        try {
+          const refreshed = await auth.currentUser.getIdToken(true);
+          if (refreshed) {
+            localStorage.setItem("token", refreshed);
+            await syncUserFromToken(refreshed);
+            return;
+          }
+        } catch {
+          // Fall through to sign out
+        }
+      }
       localStorage.removeItem("token");
       localStorage.removeItem("user");
       setUser(null);
@@ -120,47 +194,47 @@ export const AuthProvider = ({ children }) => {
     }
 
     return () => {
+      unsubscribe();
       if (typeof window !== "undefined") {
         window.removeEventListener("auth:unauthorized", handleUnauthorized);
       }
       disconnectSocket();
     };
+  }, [fetchCurrentUser, syncUserFromToken]);
+
+  const persistAuthSession = useCallback((token, userData) => {
+    localStorage.setItem("token", token);
+    if (userData) {
+      localStorage.setItem("user", JSON.stringify(userData));
+    }
+    setUser(userData);
+    const userId = userData?.uid || userData?._id;
+    if (userId) {
+      initiateSocketConnection(userId);
+    }
+    setLoading(false);
   }, []);
 
-  const signIn = (token, userData) => {
-    localStorage.setItem("token", token);
-    if (userData) {
-      localStorage.setItem("user", JSON.stringify(userData));
-    }
-    setUser(userData);
-    if (userData?._id) {
-      initiateSocketConnection(userData._id);
-    }
-    setLoading(false);
-  };
-
-  const signUp = (token, userData) => {
-    localStorage.setItem("token", token);
-    if (userData) {
-      localStorage.setItem("user", JSON.stringify(userData));
-    }
-    setUser(userData);
-    if (userData?._id) {
-      initiateSocketConnection(userData._id);
-    }
-    setLoading(false);
-  };
-
-  const signOut = () => {
-    api.post("/api/auth/logout").catch(() => {});
+  const clearAuthSession = useCallback(() => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     setUser(null);
     disconnectSocket();
     setLoading(false);
-  };
+  }, []);
 
-  const updateUser = (updatedUser) => {
+  const signIn = persistAuthSession;
+  const signUp = persistAuthSession;
+
+  const signOut = useCallback(() => {
+    if (auth) {
+      firebaseSignOut(auth).catch(() => {});
+    }
+    api.post("/api/auth/logout").catch(() => {});
+    clearAuthSession();
+  }, [clearAuthSession]);
+
+  const updateUser = useCallback((updatedUser) => {
     setUser((prev) => {
       const merged = prev ? { ...prev, ...updatedUser } : updatedUser;
       if (merged) {
@@ -170,24 +244,27 @@ export const AuthProvider = ({ children }) => {
       }
       return merged;
     });
-  };
+  }, []);
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     return await fetchCurrentUser();
-  };
+  }, [fetchCurrentUser]);
+
+  const contextValue = useMemo(
+    () => ({
+      user,
+      loading,
+      signIn,
+      signUp,
+      signOut,
+      updateUser,
+      refreshUser,
+    }),
+    [user, loading, signIn, signUp, signOut, updateUser, refreshUser]
+  );
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        loading,
-        signIn,
-        signUp,
-        signOut,
-        updateUser,
-        refreshUser,
-      }}
-    >
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

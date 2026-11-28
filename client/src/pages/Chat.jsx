@@ -25,7 +25,12 @@ import { getSocket, initiateSocketConnection } from "@/utils/socket";
 import { CreateCommunityModal } from "@/components/CreateCommunityModal";
 import { EditCommunityModal } from "@/components/EditCommunityModal";
 import { useToast } from "@/hooks/useToast";
-import { useUsersQuery, useCommunitiesQuery, QUERY_KEYS } from "@/hooks/useAppData";
+import { useUsersQuery, useCommunitiesQuery, useConnectionsQuery, QUERY_KEYS } from "@/hooks/useAppData";
+import {
+  getConnectionStatusForUI,
+  sendConnectionRequest,
+  acceptConnectionRequest,
+} from "@/services/firestore/connections";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   subscribeToChatMessages,
@@ -113,7 +118,11 @@ const MessageBubble = React.memo(({ msg, isMe, mode, onRetry }) => {
           </div>
         )}
 
-        {msg.content && <p className="whitespace-pre-wrap break-words">{msg.content}</p>}
+        {msg.isDeleted ? (
+          <p className="italic opacity-70">This message was deleted</p>
+        ) : (
+          msg.content && <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+        )}
 
         {/* Message Status and Time Footer */}
         <div
@@ -244,10 +253,15 @@ const Chat = () => {
   const [reportReason, setReportReason] = useState("");
   const [isBlocked, setIsBlocked] = useState(false);
 
+  // Privacy: direct chat only after the connection request is accepted (same as mobile)
+  const [peerConnection, setPeerConnection] = useState({ status: "loading", connectionId: null });
+  const [connectBusy, setConnectBusy] = useState(false);
+
   // Shared queries
   const queryClient = useQueryClient();
   const { data: contacts = [] } = useUsersQuery();
   const { data: communities = [] } = useCommunitiesQuery();
+  const { data: connectionData } = useConnectionsQuery();
   const [selectedCommunity, setSelectedCommunity] = useState(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -318,9 +332,103 @@ const Chat = () => {
     }
   }, [mode, peerId, contacts]);
 
+  // Check whether I'm connected with the person I'm trying to chat with
+  useEffect(() => {
+    const myUid = user?.uid || user?._id;
+    if (mode !== "personal" || !peerId || !myUid) return;
+    let cancelled = false;
+    setPeerConnection({ status: "loading", connectionId: null });
+    getConnectionStatusForUI(myUid, peerId)
+      .then((res) => !cancelled && setPeerConnection(res))
+      .catch(() => !cancelled && setPeerConnection({ status: "none", connectionId: null }));
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, peerId, user]);
+
+  const canChatWithPeer = mode !== "personal" || peerConnection.status === "accepted";
+
+  const handleConnectFromChat = async () => {
+    const myUid = user?.uid || user?._id;
+    if (!peerId || !myUid || connectBusy) return;
+    setConnectBusy(true);
+    try {
+      if (peerConnection.status === "pending_received") {
+        await acceptConnectionRequest(peerConnection.connectionId, myUid);
+        setPeerConnection({ ...peerConnection, status: "accepted" });
+        toast({ title: "Connected!", description: "You can chat now." });
+      } else {
+        const res = await sendConnectionRequest(myUid, peerId);
+        setPeerConnection({
+          status: res.status === "accepted" ? "accepted" : "pending_sent",
+          connectionId: res.id,
+        });
+        toast({
+          title: res.status === "accepted" ? "Connected!" : "Request sent",
+          description: res.status === "accepted" ? "You can chat now." : "You can chat once they accept.",
+        });
+      }
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections });
+    } catch (err) {
+      toast({ title: "Could not connect", description: err.message, variant: "destructive" });
+    } finally {
+      setConnectBusy(false);
+    }
+  };
+
   // Load and cache messages with instant cached view & background reconciliation
   useEffect(() => {
     if (!user) return;
+
+    // Direct chats: Firestore only (chats/{id}/messages - the mobile app's
+    // location). The Express server keeps a separate copy elsewhere, which is
+    // why messages used to disappear after a reload.
+    if (mode === "personal") {
+      const currentUid = user?.uid || user?._id;
+      setHasMoreOlder(false);
+      if (!peerId || !currentUid || peerConnection.status !== "accepted") {
+        setMessages([]);
+        setLoadingChat(peerConnection.status === "loading" && Boolean(peerId));
+        return;
+      }
+      setLoadingChat(true);
+      setMessages([]);
+      let unsub = null;
+      let cancelled = false;
+      getOrCreatePersonalChat(currentUid, peerId)
+        .then((chat) => {
+          if (cancelled) return;
+          // Opening the chat clears my unread badge (on web and mobile)
+          markPersonalChatRead(chat.id, currentUid);
+          unsub = subscribeToChatMessages(
+            chat.id,
+            (liveMessages) => {
+              if (cancelled) return;
+              if (liveMessages[liveMessages.length - 1]?.senderId === peerId) {
+                markPersonalChatRead(chat.id, currentUid);
+              }
+              const savedTempIds = new Set(liveMessages.map((m) => m.clientTempId).filter(Boolean));
+              setMessages((prev) => {
+                // keep only my unsent / failed bubbles that aren't saved yet
+                const pending = prev.filter(
+                  (m) => (m.status === "pending" || m.status === "failed") && !savedTempIds.has(m.clientTempId)
+                );
+                return [...liveMessages, ...pending];
+              });
+              setLoadingChat(false);
+            },
+            () => !cancelled && setLoadingChat(false)
+          );
+        })
+        .catch((e) => {
+          console.warn("[Firestore Chat] Could not open chat:", e);
+          if (!cancelled) setLoadingChat(false);
+        });
+      return () => {
+        cancelled = true;
+        if (typeof unsub === "function") unsub();
+      };
+    }
 
     const convKey =
       mode === "community"
@@ -472,7 +580,7 @@ const Chat = () => {
         unsubFirestore();
       }
     };
-  }, [user, mode, selectedCommunity, peerId]);
+  }, [user, mode, selectedCommunity, peerId, peerConnection.status]);
 
   // Handle older messages pagination with scroll preservation
   const loadOlderMessages = async () => {
@@ -630,6 +738,28 @@ const Chat = () => {
     }
   };
 
+  // Save one direct message in Firestore (mobile-compatible), only when connected
+  const sendDirectMessage = useCallback(
+    async ({ content, media, clientTempId }) => {
+      if (peerConnection.status !== "accepted") {
+        throw new Error("You can message this student after they accept your connection request.");
+      }
+      const myUid = user?.uid || user?._id;
+      const chat = await getOrCreatePersonalChat(myUid, peerId);
+      await sendPersonalChatMessage({
+        chatId: chat.id,
+        senderId: myUid,
+        senderName: user?.name,
+        senderAvatarUrl: user?.avatarUrl || user?.profileImage,
+        receiverId: peerId,
+        content,
+        media,
+        clientTempId,
+      });
+    },
+    [peerConnection.status, user, peerId]
+  );
+
   // Instant optimistic message sending with client temporary ID and background persistence
   const send = async () => {
     if ((!input.trim() && !attachedMedia) || isBlocked) return;
@@ -706,34 +836,16 @@ const Chat = () => {
           clientTempId: tempId,
         });
       } else if (mode === "personal" && peerId) {
-        getOrCreatePersonalChat(user?.uid || user?._id, peerId)
-          .then((chat) =>
-            sendPersonalChatMessage({
-              chatId: chat.id,
-              senderId: user?.uid || user?._id,
-              senderName: user?.name,
-              senderAvatarUrl: user?.avatarUrl || user?.profileImage,
-              receiverId: peerId,
-              content,
-              media,
-            })
-          )
-          .catch((err) => console.warn("[Firestore Chat] Direct personal write fallback:", err));
-
-        res = await api.post("/api/messages", {
-          receiverId: peerId,
-          recipient: peerId,
-          content,
-          ...(media ? { media } : {}),
-          clientTempId: tempId,
-        });
+        // Saved ONLY in Firestore chats/{id}/messages - exactly where the mobile
+        // app reads and writes. The live listener then shows the saved message.
+        await sendDirectMessage({ content, media, clientTempId: tempId });
       }
 
-      // Reconcile pending message with confirmed server message
+      // Reconcile pending message (community: server copy; direct: listener replaces it)
       setMessages((prev) =>
         prev.map((m) => {
           if (m.clientTempId === tempId || m._id === tempId) {
-            return { ...res, clientTempId: tempId, status: "sent" };
+            return res ? { ...res, clientTempId: tempId, status: "sent" } : { ...m, status: "sent" };
           }
           return m;
         })
@@ -790,19 +902,15 @@ const Chat = () => {
             clientTempId: tempId,
           });
         } else if (mode === "personal" && peerId) {
-          res = await api.post("/api/messages", {
-            receiverId: peerId,
-            recipient: peerId,
-            content: failedMsg.content,
-            ...(failedMsg.media ? { media: failedMsg.media } : {}),
-            clientTempId: tempId,
-          });
+          await sendDirectMessage({ content: failedMsg.content, media: failedMsg.media, clientTempId: tempId });
         }
 
         setMessages((prev) =>
           prev.map((m) =>
             m.clientTempId === tempId || m._id === tempId
-              ? { ...res, clientTempId: tempId, status: "sent" }
+              ? res
+                ? { ...res, clientTempId: tempId, status: "sent" }
+                : { ...m, status: "sent" }
               : m
           )
         );
@@ -821,7 +929,7 @@ const Chat = () => {
         });
       }
     },
-    [isBlocked, mode, peerId, selectedCommunity, toast]
+    [isBlocked, mode, peerId, selectedCommunity, toast, sendDirectMessage]
   );
 
   // Broadcast typing indicator with debouncing
@@ -895,8 +1003,17 @@ const Chat = () => {
   };
 
   // Filtered contacts and communities for responsive sidebar
+  // Direct Chats list = only people I'm connected with (same as the mobile chat list)
+  const connectedContacts = useMemo(() => {
+    const myUid = user?.uid || user?._id;
+    return (connectionData?.accepted || [])
+      .map((c) => ((c.requester?._id || c.requester?.uid) === myUid ? c.recipient : c.requester))
+      .filter((u) => u && (u._id || u.uid))
+      .map((u) => ({ ...u, _id: u._id || u.uid }));
+  }, [connectionData, user]);
+
   const filteredContacts = useMemo(() => {
-    const directContacts = contacts.filter((c) => c._id !== user?._id);
+    const directContacts = connectedContacts.filter((c) => c._id !== user?._id);
     if (!searchQuery.trim()) return directContacts;
     const q = searchQuery.toLowerCase();
     return directContacts.filter(
@@ -905,7 +1022,7 @@ const Chat = () => {
         c.profile?.college?.toLowerCase().includes(q) ||
         c.college?.toLowerCase().includes(q)
     );
-  }, [contacts, user?._id, searchQuery]);
+  }, [connectedContacts, user?._id, searchQuery]);
 
   const filteredCommunities = useMemo(() => {
     if (!searchQuery.trim()) return communities;
@@ -1003,7 +1120,7 @@ const Chat = () => {
             ) : filteredContacts.length === 0 ? (
               <div className="p-8 text-center text-xs text-[#74706A] space-y-2">
                 <User className="w-8 h-8 mx-auto text-[#74706A]/40" />
-                <p>No chat conversations yet.</p>
+                <p>No chats yet. Connect with students first - once they accept, they appear here.</p>
                 <Button variant="outline" size="sm" onClick={() => navigate("/discover")} className="text-xs">
                   Find Students
                 </Button>
@@ -1225,6 +1342,44 @@ const Chat = () => {
                 {isBlocked ? (
                   <div className="p-3 bg-[#FAF7F2] rounded-xl text-center text-xs text-[#74706A]">
                     You have blocked this student. Unblock from settings to send messages.
+                  </div>
+                ) : mode === "personal" && peerId && !canChatWithPeer ? (
+                  // Privacy rule: no direct chat until the connection request is accepted
+                  <div className="p-4 bg-[#FAF7F2] rounded-xl text-center text-xs text-[#74706A] space-y-3">
+                    {peerConnection.status === "loading" ? (
+                      <p>Checking your connection…</p>
+                    ) : (
+                      <>
+                        <p className="font-semibold text-[#26364A]">
+                          {peerConnection.status === "pending_sent"
+                            ? `Request sent - you can chat once ${otherName} accepts.`
+                            : peerConnection.status === "pending_received"
+                            ? `${otherName} wants to connect with you. Accept to start chatting.`
+                            : `Connect with ${otherName} to start chatting. You can still view their profile.`}
+                        </p>
+                        <div className="flex justify-center gap-2">
+                          {peerConnection.status !== "pending_sent" && (
+                            <Button size="sm" onClick={handleConnectFromChat} disabled={connectBusy} className="text-xs">
+                              {connectBusy ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : peerConnection.status === "pending_received" ? (
+                                "Accept request"
+                              ) : (
+                                "Send connect request"
+                              )}
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => navigate(`/profile?id=${peerId}`)}
+                            className="text-xs"
+                          >
+                            View profile
+                          </Button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 ) : (
                   <div className="flex items-end gap-2">

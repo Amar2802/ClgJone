@@ -1,6 +1,18 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
+// Connections + notifications come straight from Firestore, in the same
+// collections the mobile app uses, so both apps see the same data.
+import {
+  getConnectionsForUI,
+  sendConnectionRequest,
+  acceptConnectionRequest,
+  rejectConnectionRequest,
+  cancelConnection,
+} from "@/services/firestore/connections";
+import { getNotificationsForUI } from "@/services/firestore/notifications";
+
+const getUid = (user) => user?.uid || user?._id;
 
 export const QUERY_KEYS = {
   users: ["users"],
@@ -30,7 +42,7 @@ export const useConnectionsQuery = (options = {}) => {
   const { user } = useAuth();
   return useQuery({
     queryKey: QUERY_KEYS.connections,
-    queryFn: () => api.get("/api/connections"),
+    queryFn: () => getConnectionsForUI(getUid(user)),
     enabled: Boolean(user),
     staleTime: 60 * 1000, // 1 minute fresh
     gcTime: 10 * 60 * 1000,
@@ -61,8 +73,9 @@ export const useNotificationsQuery = (options = {}) => {
   const { user } = useAuth();
   return useQuery({
     queryKey: QUERY_KEYS.notifications,
-    queryFn: () => api.get("/api/notifications"),
+    queryFn: () => getNotificationsForUI(getUid(user)),
     enabled: Boolean(user),
+    refetchInterval: 30 * 1000, // pick up new requests/messages from the phone app
     staleTime: 30 * 1000, // 30 seconds fresh
     gcTime: 10 * 60 * 1000,
     placeholderData: { notifications: [], unreadCount: 0 },
@@ -148,12 +161,15 @@ export const useConnectionMutation = () => {
 
   return useMutation({
     mutationFn: ({ action, targetUserId, connectionId, status }) => {
+      const uid = getUid(user);
       if (action === "request") {
-        return api.post("/api/connections/request", { recipientId: targetUserId });
+        return sendConnectionRequest(uid, targetUserId);
       } else if (action === "update") {
-        return api.patch(`/api/connections/${connectionId}`, { status });
+        return status === "accepted"
+          ? acceptConnectionRequest(connectionId, uid)
+          : rejectConnectionRequest(connectionId, uid);
       } else if (action === "cancel") {
-        return api.delete(`/api/connections/${connectionId}`);
+        return cancelConnection(connectionId);
       }
       throw new Error(`Unsupported action: ${action}`);
     },

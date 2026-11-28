@@ -163,10 +163,44 @@ describe("Firebase & Firestore Backend Integration", () => {
       .expect(201);
 
     const commId = commRes.body.community._id;
-    await request(app)
+    const joinRes = await request(app)
       .post(`/api/communities/${commId}/join`)
       .set("Authorization", "Bearer token-bob")
       .expect(200);
+    // Join = request; Bob is not a member until Alice approves
+    expect(joinRes.body.community.isMember).toBe(false);
+    expect(joinRes.body.community.hasRequested).toBe(true);
+    expect(joinRes.body.community.pendingRequests).toBeUndefined();
+
+    await request(app)
+      .post(`/api/communities/${commId}/messages`)
+      .set("Authorization", "Bearer token-bob")
+      .send({ content: "Too early" })
+      .expect(403);
+    await request(app)
+      .get(`/api/communities/${commId}/messages`)
+      .set("Authorization", "Bearer token-bob")
+      .expect(403);
+    // Only the creator can approve
+    await request(app)
+      .post(`/api/communities/${commId}/requests/uid-bob/approve`)
+      .set("Authorization", "Bearer token-bob")
+      .expect(403);
+
+    const listRes = await request(app)
+      .get("/api/communities")
+      .set("Authorization", "Bearer token-alice")
+      .expect(200);
+    const mine = listRes.body.communities.find((c) => c._id === commId);
+    expect(mine.pendingRequests.map((u) => u.uid || u._id)).toEqual(["uid-bob"]);
+    expect(mine.joinRequests).toBeUndefined();
+
+    const approveRes = await request(app)
+      .post(`/api/communities/${commId}/requests/uid-bob/approve`)
+      .set("Authorization", "Bearer token-alice")
+      .expect(200);
+    expect(approveRes.body.community.pendingRequests).toHaveLength(0);
+    expect(approveRes.body.community.memberCount).toBe(2);
 
     await request(app)
       .post(`/api/communities/${commId}/messages`)

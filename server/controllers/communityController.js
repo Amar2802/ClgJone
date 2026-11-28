@@ -43,27 +43,87 @@ export const createCommunity = async (req, res, next) => {
   }
 };
 
+const asList = (v) => (Array.isArray(v) ? v : []);
+
+/**
+ * Shape a community for the website. The list of people waiting to join
+ * (joinRequests) is only shown to the creator, as pendingRequests.
+ */
+const shapeCommunity = (comm, currentUserId, usersMap) => {
+  const { joinRequests, ...rest } = comm;
+  const members = asList(comm.members);
+  const requests = asList(joinRequests);
+  const isCreator = comm.creator === currentUserId;
+  const creatorObj = usersMap.get(comm.creator);
+  return {
+    ...rest,
+    creator: creatorObj ? pickPublicUserSummary(creatorObj) : { _id: comm.creator, uid: comm.creator },
+    isMember: members.includes(currentUserId),
+    hasRequested: requests.includes(currentUserId),
+    isCreator,
+    memberCount: members.length,
+    ...(isCreator
+      ? {
+          pendingRequests: requests.map((id) => {
+            const u = usersMap.get(id);
+            return u ? pickPublicUserSummary(u) : { _id: id, uid: id, name: "Student" };
+          }),
+        }
+      : {}),
+  };
+};
+
+/** In-app notification (users/{uid}/notifications) - the mobile app shows these too. */
+const notifyUser = async (db, uid, title, body, link = "/communities") => {
+  try {
+    await db.collection(`users/${uid}/notifications`).add({
+      title,
+      body,
+      type: "community",
+      link,
+      read: false,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  } catch (e) {
+    logger.warn(`Community notification to ${uid} failed: ${e.message}`);
+  }
+};
+
+const loadCommunityForCreator = async (req, res, db) => {
+  const commRef = db.collection("communities").doc(req.params.id);
+  const doc = await commRef.get();
+  if (!doc.exists) {
+    res.status(404);
+    throw new Error("Community not found");
+  }
+  const comm = docToObj(doc);
+  if (comm.creator !== req.user.uid) {
+    res.status(403);
+    throw new Error("Only the community creator can handle join requests");
+  }
+  return { commRef, comm };
+};
+
+const respondWithCommunity = async (res, db, commRef, currentUserId, message) => {
+  const updated = docToObj(await commRef.get());
+  const usersMap = await batchGetUsersMap([updated.creator, ...asList(updated.joinRequests)], db);
+  res.json({ community: shapeCommunity(updated, currentUserId, usersMap), message });
+};
+
 export const getCommunities = async (req, res, next) => {
   try {
     const db = getFirestoreDb();
     const snap = await db.collection("communities").orderBy("createdAt", "desc").get();
     const raw = snap.docs.map(docToObj);
-
-    const creatorIds = raw.map((c) => c.creator).filter(Boolean);
-    const usersMap = await batchGetUsersMap(creatorIds, db);
     const currentUserId = req.user.uid;
 
-    const formatted = raw.map((comm) => {
-      const members = Array.isArray(comm.members) ? comm.members : [];
-      const creatorObj = usersMap.get(comm.creator);
-      return {
-        ...comm,
-        creator: creatorObj ? pickPublicUserSummary(creatorObj) : { _id: comm.creator, uid: comm.creator },
-        isMember: members.includes(currentUserId),
-        isCreator: comm.creator === currentUserId,
-        memberCount: members.length,
-      };
-    });
+    const userIds = raw.flatMap((c) => [
+      c.creator,
+      ...(c.creator === currentUserId ? asList(c.joinRequests) : []),
+    ]).filter(Boolean);
+    const usersMap = await batchGetUsersMap(userIds, db);
+
+    const formatted = raw.map((comm) => shapeCommunity(comm, currentUserId, usersMap));
 
     res.json({ communities: formatted });
   } catch (error) {
@@ -81,11 +141,11 @@ export const getCommunityById = async (req, res, next) => {
     }
 
     const comm = docToObj(doc);
-    const memberIds = Array.isArray(comm.members) ? comm.members : [];
-    const usersMap = await batchGetUsersMap([comm.creator, ...memberIds], db);
+    const memberIds = asList(comm.members);
     const currentUserId = req.user.uid;
+    const requestIds = comm.creator === currentUserId ? asList(comm.joinRequests) : [];
+    const usersMap = await batchGetUsersMap([comm.creator, ...memberIds, ...requestIds], db);
 
-    const creatorObj = usersMap.get(comm.creator);
     const populatedMembers = memberIds
       .map((mId) => usersMap.get(mId))
       .filter(Boolean)
@@ -93,12 +153,8 @@ export const getCommunityById = async (req, res, next) => {
 
     res.json({
       community: {
-        ...comm,
-        creator: creatorObj ? pickPublicUserSummary(creatorObj) : { _id: comm.creator, uid: comm.creator },
+        ...shapeCommunity(comm, currentUserId, usersMap),
         members: populatedMembers,
-        isMember: memberIds.includes(currentUserId),
-        isCreator: comm.creator === currentUserId,
-        memberCount: memberIds.length,
       },
     });
   } catch (error) {
@@ -186,6 +242,10 @@ export const deleteCommunity = async (req, res, next) => {
   }
 };
 
+/**
+ * "Join" now sends a join request. The creator approves it (see below).
+ * Members/creator get the community back unchanged.
+ */
 export const joinCommunity = async (req, res, next) => {
   try {
     const db = getFirestoreDb();
@@ -196,32 +256,36 @@ export const joinCommunity = async (req, res, next) => {
       throw new Error("Community not found");
     }
 
+    const comm = docToObj(doc);
+    const uid = req.user.uid;
+    if (asList(comm.members).includes(uid) || comm.creator === uid) {
+      return respondWithCommunity(res, db, commRef, uid, "You are already a member");
+    }
+    if (asList(comm.joinRequests).includes(uid)) {
+      return respondWithCommunity(res, db, commRef, uid, "Join request already sent");
+    }
+
     await commRef.update({
-      members: FieldValue.arrayUnion(req.user.uid),
+      joinRequests: FieldValue.arrayUnion(uid),
       updatedAt: FieldValue.serverTimestamp(),
     });
 
-    const updatedSnap = await commRef.get();
-    const updated = docToObj(updatedSnap);
-    const usersMap = await batchGetUsersMap([updated.creator], db);
-    const creatorObj = usersMap.get(updated.creator);
-    const members = Array.isArray(updated.members) ? updated.members : [];
+    if (comm.creator) {
+      await notifyUser(
+        db,
+        comm.creator,
+        "New join request",
+        `${req.user.name || "A student"} wants to join ${comm.name}.`
+      );
+    }
 
-    res.json({
-      community: {
-        ...updated,
-        creator: creatorObj ? pickPublicUserSummary(creatorObj) : { _id: updated.creator, uid: updated.creator },
-        isMember: true,
-        isCreator: updated.creator === req.user.uid,
-        memberCount: members.length,
-      },
-      message: "Joined community successfully",
-    });
+    await respondWithCommunity(res, db, commRef, uid, "Join request sent");
   } catch (error) {
     next(error);
   }
 };
 
+/** Leave a community, or cancel my pending join request. */
 export const leaveCommunity = async (req, res, next) => {
   try {
     const db = getFirestoreDb();
@@ -232,27 +296,72 @@ export const leaveCommunity = async (req, res, next) => {
       throw new Error("Community not found");
     }
 
+    const comm = docToObj(doc);
+    if (comm.creator === req.user.uid) {
+      res.status(400);
+      throw new Error("The creator cannot leave their own community");
+    }
+
+    const wasMember = asList(comm.members).includes(req.user.uid);
     await commRef.update({
       members: FieldValue.arrayRemove(req.user.uid),
+      joinRequests: FieldValue.arrayRemove(req.user.uid),
       updatedAt: FieldValue.serverTimestamp(),
     });
 
-    const updatedSnap = await commRef.get();
-    const updated = docToObj(updatedSnap);
-    const usersMap = await batchGetUsersMap([updated.creator], db);
-    const creatorObj = usersMap.get(updated.creator);
-    const members = Array.isArray(updated.members) ? updated.members : [];
+    await respondWithCommunity(
+      res,
+      db,
+      commRef,
+      req.user.uid,
+      wasMember ? "Left community successfully" : "Join request cancelled"
+    );
+  } catch (error) {
+    next(error);
+  }
+};
 
-    res.json({
-      community: {
-        ...updated,
-        creator: creatorObj ? pickPublicUserSummary(creatorObj) : { _id: updated.creator, uid: updated.creator },
-        isMember: false,
-        isCreator: updated.creator === req.user.uid,
-        memberCount: members.length,
-      },
-      message: "Left community successfully",
+/** Creator approves a join request: the user becomes a member. */
+export const approveJoinRequest = async (req, res, next) => {
+  try {
+    const db = getFirestoreDb();
+    const { commRef, comm } = await loadCommunityForCreator(req, res, db);
+    const { userId } = req.params;
+    if (!asList(comm.joinRequests).includes(userId)) {
+      res.status(404);
+      throw new Error("No pending join request from this user");
+    }
+
+    await commRef.update({
+      joinRequests: FieldValue.arrayRemove(userId),
+      members: FieldValue.arrayUnion(userId),
+      updatedAt: FieldValue.serverTimestamp(),
     });
+    await notifyUser(db, userId, "Join request approved", `You are now a member of ${comm.name}.`, "/chat?mode=community");
+
+    await respondWithCommunity(res, db, commRef, req.user.uid, "Join request approved");
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Creator rejects a join request. */
+export const rejectJoinRequest = async (req, res, next) => {
+  try {
+    const db = getFirestoreDb();
+    const { commRef, comm } = await loadCommunityForCreator(req, res, db);
+    const { userId } = req.params;
+    if (!asList(comm.joinRequests).includes(userId)) {
+      res.status(404);
+      throw new Error("No pending join request from this user");
+    }
+
+    await commRef.update({
+      joinRequests: FieldValue.arrayRemove(userId),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    await respondWithCommunity(res, db, commRef, req.user.uid, "Join request rejected");
   } catch (error) {
     next(error);
   }
@@ -265,6 +374,12 @@ export const getCommunityMessages = async (req, res, next) => {
     if (!commDoc.exists) {
       res.status(404);
       throw new Error("Community not found");
+    }
+
+    const commData = docToObj(commDoc);
+    if (!asList(commData.members).includes(req.user.uid) && commData.creator !== req.user.uid) {
+      res.status(403);
+      throw new Error("Join this community to see its messages");
     }
 
     const snap = await db

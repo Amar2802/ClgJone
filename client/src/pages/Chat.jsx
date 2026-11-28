@@ -18,7 +18,22 @@ import {
   Search,
   X,
   FileText,
+  Globe,
+  Flag,
+  Lock,
+  Pencil,
+  Trash2,
 } from "lucide-react";
+import { checkPublicMessage, PUBLIC_CHAT_COOLDOWN_MS } from "@/utils/moderation";
+import {
+  canEditMessage,
+  subscribeToBlockedUsers,
+  subscribeToBlockedBy,
+  blockUser,
+  unblockUser,
+  editMessage as editFirestoreMessage,
+  deleteMessageForEveryone,
+} from "@/services/firestore/safety";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
 import { getSocket, initiateSocketConnection } from "@/utils/socket";
@@ -39,6 +54,7 @@ import {
   sendPersonalChatMessage,
   sendCommunityChatMessage,
   markPersonalChatRead,
+  reportCommunityMessage,
 } from "@/services/firestore/chats";
 import { uploadChatAttachment, getAttachmentKind, MAX_ATTACHMENT_BYTES } from "@/utils/cloudinary";
 import {
@@ -59,6 +75,9 @@ const getCommunityRoomKey = (community) =>
   community?._id ||
   "global";
 
+// Public Chat = community_rooms/global, the same room as the mobile app's "Community" chat
+const PUBLIC_ROOM_ID = "global";
+
 const isPdfAttachment = (msg) =>
   msg.type === "pdf" ||
   msg.media?.kind === "pdf" ||
@@ -72,7 +91,7 @@ const formatTime = (dateString) => {
 };
 
 // Memoized message bubble to eliminate unnecessary re-renders on keystroke or sibling updates
-const MessageBubble = React.memo(({ msg, isMe, mode, onRetry }) => {
+const MessageBubble = React.memo(({ msg, isMe, mode, onRetry, onReport, onEdit, onDelete, onBlock }) => {
   const isPending = msg.status === "pending";
   const isFailed = msg.status === "failed";
 
@@ -89,7 +108,7 @@ const MessageBubble = React.memo(({ msg, isMe, mode, onRetry }) => {
             : "bg-[#F1EAE0] text-[#242424] rounded-tl-xs"
         }`}
       >
-        {!isMe && mode === "community" && (
+        {!isMe && (mode === "community" || mode === "public") && (
           <span className="block text-[11px] font-bold text-[#C65D3A] mb-1">
             {msg.sender?.name || "Student"}
           </span>
@@ -134,6 +153,36 @@ const MessageBubble = React.memo(({ msg, isMe, mode, onRetry }) => {
               : "text-[#74706A]"
           }`}
         >
+          {/* Message actions (show on hover): mine = Edit (2 min) / Delete, others = Report / Block */}
+          {!msg.isDeleted && !isPending && !isFailed && (onEdit || onDelete || onReport || onBlock) && (
+            <span className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-2 mr-1 transition-opacity">
+              {onEdit && (
+                <button type="button" onClick={() => onEdit(msg)} className="flex items-center gap-0.5 hover:underline" title="Edit (within 2 minutes of sending)">
+                  <Pencil className="w-2.5 h-2.5" />
+                  <span>Edit</span>
+                </button>
+              )}
+              {onDelete && (
+                <button type="button" onClick={() => onDelete(msg)} className="flex items-center gap-0.5 hover:underline" title="Delete for everyone">
+                  <Trash2 className="w-2.5 h-2.5" />
+                  <span>Delete</span>
+                </button>
+              )}
+              {onReport && (
+                <button type="button" onClick={() => onReport(msg)} className="flex items-center gap-0.5 text-[#B94A48] hover:underline" title="Report this message">
+                  <Flag className="w-2.5 h-2.5" />
+                  <span>Report</span>
+                </button>
+              )}
+              {onBlock && (
+                <button type="button" onClick={() => onBlock(msg)} className="flex items-center gap-0.5 text-[#B94A48] hover:underline" title="Block this student">
+                  <Ban className="w-2.5 h-2.5" />
+                  <span>Block</span>
+                </button>
+              )}
+            </span>
+          )}
+          {msg.isEdited && !msg.isDeleted && <span className="italic">edited</span>}
           <span>{formatTime(msg.createdAt || new Date())}</span>
           {isMe && (
             <>
@@ -215,7 +264,10 @@ const CommunityListItem = React.memo(({ comm, active, onSelect }) => (
     <div className="min-w-0 flex-1">
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold text-[#26364A] truncate">{comm.name}</p>
-        <span className="text-[10px] text-[#74706A]">{comm.memberCount || 1}m</span>
+        <span className="text-[10px] text-[#74706A] flex items-center gap-1">
+          {!comm.isMember && !comm.isCreator && <Lock className="w-3 h-3" title="Members only" />}
+          {comm.memberCount || 1}m
+        </span>
       </div>
       <p className="text-[11px] text-[#74706A] truncate mt-0.5">
         {comm.category || "General Hub"}
@@ -233,7 +285,13 @@ const Chat = () => {
   const { user } = useAuth();
   const { toast } = useToast();
 
-  const [mode, setMode] = useState(requestedMode === "community" ? "community" : "personal");
+  const [mode, setMode] = useState(
+    requestedMode === "community" || requestedMode === "public" ? requestedMode : "personal"
+  );
+  // Public Chat: message being reported, and time of my last message (2s cooldown)
+  const [reportTarget, setReportTarget] = useState(null);
+  const lastPublicSendRef = useRef(0);
+  const [joinBusy, setJoinBusy] = useState(false);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -251,7 +309,15 @@ const Chat = () => {
   const [activePeerUser, setActivePeerUser] = useState(null);
   const [showReportDialog, setShowReportDialog] = useState(false);
   const [reportReason, setReportReason] = useState("");
-  const [isBlocked, setIsBlocked] = useState(false);
+  // Block (same as mobile): users/{me}.blockedUsers - Firestore rules stop blocked people messaging me
+  const [blockedUsers, setBlockedUsers] = useState(() => new Set());
+  const [blockedByPeer, setBlockedByPeer] = useState(false);
+  const isBlocked = mode === "personal" && Boolean(peerId) && blockedUsers.has(peerId);
+  const activeChatIdRef = useRef(null);
+  // Edit / delete my own message
+  const [editTarget, setEditTarget] = useState(null);
+  const [editText, setEditText] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   // Privacy: direct chat only after the connection request is accepted (same as mobile)
   const [peerConnection, setPeerConnection] = useState({ status: "loading", connectionId: null });
@@ -306,6 +372,8 @@ const Chat = () => {
           selectedCommunity ? { mode: "community", communityId: selectedCommunity._id } : { mode: "community" },
           { replace: true }
         );
+      } else if (nextMode === "public") {
+        setSearchParams({ mode: "public" }, { replace: true });
       } else {
         setSearchParams(peerId ? { mode: "personal", to: peerId } : { mode: "personal" }, { replace: true });
       }
@@ -347,6 +415,39 @@ const Chat = () => {
   }, [mode, peerId, user]);
 
   const canChatWithPeer = mode !== "personal" || peerConnection.status === "accepted";
+
+  useEffect(() => subscribeToBlockedUsers(user?.uid || user?._id, setBlockedUsers), [user]);
+  useEffect(() => {
+    setBlockedByPeer(false);
+    if (mode !== "personal" || !peerId) return undefined;
+    return subscribeToBlockedBy(user?.uid || user?._id, peerId, setBlockedByPeer);
+  }, [mode, peerId, user]);
+
+  // Communities are members-only: join request first, creator approves
+  const isCommunityMember = Boolean(selectedCommunity?.isMember || selectedCommunity?.isCreator);
+  const communityLocked = mode === "community" && Boolean(selectedCommunity) && !isCommunityMember;
+
+  const handleCommunityJoinRequest = async () => {
+    if (!selectedCommunity || joinBusy) return;
+    setJoinBusy(true);
+    try {
+      const action = selectedCommunity.hasRequested ? "leave" : "join";
+      const res = await api.post(`/api/communities/${selectedCommunity._id}/${action}`);
+      if (res?.community) setSelectedCommunity(res.community);
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.communities });
+      toast({
+        title: res?.message || "Updated",
+        description:
+          action === "join"
+            ? `The creator of ${selectedCommunity.name} will review your request.`
+            : "Your join request was cancelled.",
+      });
+    } catch (err) {
+      toast({ title: "Action failed", description: err.message, variant: "destructive" });
+    } finally {
+      setJoinBusy(false);
+    }
+  };
 
   const handleConnectFromChat = async () => {
     const myUid = user?.uid || user?._id;
@@ -398,6 +499,7 @@ const Chat = () => {
       getOrCreatePersonalChat(currentUid, peerId)
         .then((chat) => {
           if (cancelled) return;
+          activeChatIdRef.current = chat.id;
           // Opening the chat clears my unread badge (on web and mobile)
           markPersonalChatRead(chat.id, currentUid);
           unsub = subscribeToChatMessages(
@@ -428,6 +530,42 @@ const Chat = () => {
         cancelled = true;
         if (typeof unsub === "function") unsub();
       };
+    }
+
+    // Public Chat: Firestore only (community_rooms/global) - same room and
+    // fields as the mobile app, so messages show on both.
+    if (mode === "public") {
+      setHasMoreOlder(false);
+      setLoadingChat(true);
+      setMessages([]);
+      let cancelled = false;
+      const unsub = subscribeToCommunityMessages(
+        PUBLIC_ROOM_ID,
+        (liveMessages) => {
+          if (cancelled) return;
+          const savedTempIds = new Set(liveMessages.map((m) => m.clientTempId).filter(Boolean));
+          setMessages((prev) => {
+            const pending = prev.filter(
+              (m) => (m.status === "pending" || m.status === "failed") && !savedTempIds.has(m.clientTempId)
+            );
+            return [...liveMessages, ...pending];
+          });
+          setLoadingChat(false);
+        },
+        () => !cancelled && setLoadingChat(false)
+      );
+      return () => {
+        cancelled = true;
+        if (typeof unsub === "function") unsub();
+      };
+    }
+
+    // Members-only community I haven't joined: show nothing until approved
+    if (mode === "community" && selectedCommunity && !selectedCommunity.isMember && !selectedCommunity.isCreator) {
+      setHasMoreOlder(false);
+      setMessages([]);
+      setLoadingChat(false);
+      return;
     }
 
     const convKey =
@@ -558,7 +696,12 @@ const Chat = () => {
           prev.forEach((m) => {
             if (m._id) messageMap.set(m._id.toString(), m);
           });
+          // Website messages are saved twice (server + Firestore) - show one copy
+          const knownTempIds = new Set(
+            prev.filter((m) => m.status !== "pending" && m.status !== "failed").map((m) => m.clientTempId).filter(Boolean)
+          );
           liveMessages.forEach((lm) => {
+            if (lm.clientTempId && knownTempIds.has(lm.clientTempId)) return;
             messageMap.set(lm._id.toString(), lm);
           });
           pending.forEach((p) => {
@@ -760,11 +903,44 @@ const Chat = () => {
     [peerConnection.status, user, peerId]
   );
 
+  // Save one Public Chat message in Firestore (community_rooms/global, like mobile)
+  const sendPublicMessage = useCallback(
+    async ({ content, media, clientTempId }) => {
+      await sendCommunityChatMessage({
+        roomId: PUBLIC_ROOM_ID,
+        senderId: user?.uid || user?._id,
+        senderName: user?.name,
+        senderAvatarUrl: user?.avatarUrl || user?.profileImage,
+        content,
+        media,
+        clientTempId,
+      });
+    },
+    [user]
+  );
+
   // Instant optimistic message sending with client temporary ID and background persistence
   const send = async () => {
     if ((!input.trim() && !attachedMedia) || isBlocked) return;
+    if (communityLocked) return;
     const content = input.trim();
     const media = attachedMedia;
+
+    // Public Chat moderation: block abusive words + 2 second gap between messages.
+    // The text stays in the box so it can be edited.
+    if (mode === "public") {
+      const check = checkPublicMessage(content);
+      if (!check.ok) {
+        toast({ title: "Message not sent", description: check.reason, variant: "destructive" });
+        return;
+      }
+      const wait = PUBLIC_CHAT_COOLDOWN_MS - (Date.now() - lastPublicSendRef.current);
+      if (wait > 0) {
+        toast({ title: "Slow down", description: `Please wait ${Math.ceil(wait / 1000)}s before sending again.` });
+        return;
+      }
+      lastPublicSendRef.current = Date.now();
+    }
 
     // Immediately clear composer to allow fast consecutive message composition
     setInput("");
@@ -783,8 +959,8 @@ const Chat = () => {
     const optimisticMsg = {
       _id: tempId,
       clientTempId: tempId,
-      chatType: mode === "community" ? "community" : "personal",
-      roomId: mode === "community" ? selectedCommunity?._id : undefined,
+      chatType: mode === "personal" ? "personal" : "community",
+      roomId: mode === "community" ? selectedCommunity?._id : mode === "public" ? PUBLIC_ROOM_ID : undefined,
       sender: {
         _id: user?._id,
         name: user?.name || "Me",
@@ -820,7 +996,9 @@ const Chat = () => {
       // The browser write below is what actually saves the message in Firestore
       // (shared with the mobile app). The api.post call is kept for the server's
       // socket/notification side.
-      if (mode === "community" && selectedCommunity) {
+      if (mode === "public") {
+        await sendPublicMessage({ content, media, clientTempId: tempId });
+      } else if (mode === "community" && selectedCommunity) {
         sendCommunityChatMessage({
           roomId: getCommunityRoomKey(selectedCommunity),
           senderId: user?.uid || user?._id,
@@ -828,6 +1006,7 @@ const Chat = () => {
           senderAvatarUrl: user?.avatarUrl || user?.profileImage,
           content,
           media,
+          clientTempId: tempId,
         }).catch((err) => console.warn("[Firestore Chat] Direct community write fallback:", err));
 
         res = await api.post(`/api/communities/${selectedCommunity._id}/messages`, {
@@ -895,7 +1074,9 @@ const Chat = () => {
 
       try {
         let res;
-        if (mode === "community" && selectedCommunity) {
+        if (mode === "public") {
+          await sendPublicMessage({ content: failedMsg.content, media: failedMsg.media, clientTempId: tempId });
+        } else if (mode === "community" && selectedCommunity) {
           res = await api.post(`/api/communities/${selectedCommunity._id}/messages`, {
             content: failedMsg.content,
             ...(failedMsg.media ? { media: failedMsg.media } : {}),
@@ -929,7 +1110,7 @@ const Chat = () => {
         });
       }
     },
-    [isBlocked, mode, peerId, selectedCommunity, toast, sendDirectMessage]
+    [isBlocked, mode, peerId, selectedCommunity, toast, sendDirectMessage, sendPublicMessage]
   );
 
   // Broadcast typing indicator with debouncing
@@ -968,7 +1149,9 @@ const Chat = () => {
     try {
       const myId = user?.uid || user?._id;
       const media =
-        mode === "community"
+        mode === "public"
+          ? await uploadChatAttachment(file, { scope: "community", key: PUBLIC_ROOM_ID })
+          : mode === "community"
           ? await uploadChatAttachment(file, { scope: "community", key: getCommunityRoomKey(selectedCommunity) })
           : await uploadChatAttachment(file, { scope: "personal", key: [myId, peerId].sort().join("_") });
       setAttachedMedia(media);
@@ -980,9 +1163,39 @@ const Chat = () => {
     }
   };
 
-  const handleReportUser = () => {
+  const openMessageReport = useCallback((msg) => {
+    setReportTarget(msg);
+    setReportReason("");
+    setShowReportDialog(true);
+  }, []);
+
+  const handleReportUser = async () => {
     if (!reportReason) {
       toast({ title: "Please provide a reason", variant: "destructive" });
+      return;
+    }
+    // Message report - saved in Firestore for review (same place as mobile)
+    if (reportTarget) {
+      try {
+        await reportCommunityMessage({
+          type: mode === "personal" ? "personal_message" : "community_message",
+          roomId:
+            mode === "personal"
+              ? activeChatIdRef.current || ""
+              : mode === "public"
+              ? PUBLIC_ROOM_ID
+              : getCommunityRoomKey(selectedCommunity),
+          message: reportTarget,
+          reporterId: user?.uid || user?._id,
+          reason: reportReason,
+        });
+        toast({ title: "Report Submitted", description: "Thanks - this message will be reviewed." });
+        setShowReportDialog(false);
+        setReportReason("");
+        setReportTarget(null);
+      } catch (err) {
+        toast({ title: "Could not send report", description: err.message, variant: "destructive" });
+      }
       return;
     }
     toast({
@@ -993,13 +1206,84 @@ const Chat = () => {
     setReportReason("");
   };
 
+  // Block / unblock (saved in Firestore, works on mobile too)
+  const toggleBlock = async (targetUid, targetName) => {
+    const myUid = user?.uid || user?._id;
+    if (!myUid || !targetUid) return;
+    const already = blockedUsers.has(targetUid);
+    if (!already && !window.confirm(`Block ${targetName || "this student"}? They won't be able to message you, and their messages will be hidden from you.`)) {
+      return;
+    }
+    try {
+      if (already) await unblockUser(myUid, targetUid);
+      else await blockUser(myUid, targetUid);
+      toast({
+        title: already ? "User Unblocked" : "User Blocked",
+        description: `${targetName || "This student"} has been ${already ? "unblocked" : "blocked"}.`,
+      });
+    } catch (err) {
+      toast({ title: "Could not update block", description: err.message, variant: "destructive" });
+    }
+  };
+
   const handleBlockUser = () => {
-    setIsBlocked(true);
-    toast({
-      title: "User Blocked",
-      description: `${otherName} has been blocked.`,
-    });
     setChatMenuOpen(false);
+    toggleBlock(peerId, otherName);
+  };
+
+  const blockFromMessage = useCallback(
+    (msg) => toggleBlock(getSenderId(msg), msg.sender?.name || msg.senderName),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [blockedUsers, user]
+  );
+
+  // Where a Firestore message lives: personal chat or community room
+  const messageLocation = () =>
+    mode === "personal"
+      ? { chatId: activeChatIdRef.current }
+      : { roomId: mode === "public" ? PUBLIC_ROOM_ID : getCommunityRoomKey(selectedCommunity) };
+
+  const startEdit = useCallback((msg) => {
+    setEditTarget(msg);
+    setEditText(msg.content || "");
+  }, []);
+
+  const saveEdit = async () => {
+    const msg = editTarget;
+    const content = editText.trim();
+    if (!msg || !content || content === msg.content) {
+      setEditTarget(null);
+      return;
+    }
+    if (!canEditMessage(msg, true)) {
+      toast({ title: "Too late to edit", description: "Messages can only be edited for 2 minutes after sending.", variant: "destructive" });
+      setEditTarget(null);
+      return;
+    }
+    if (mode === "public") {
+      const check = checkPublicMessage(content);
+      if (!check.ok) {
+        toast({ title: "Edit not saved", description: check.reason, variant: "destructive" });
+        return;
+      }
+    }
+    try {
+      await editFirestoreMessage({ ...messageLocation(), messageId: msg._id, content });
+      setEditTarget(null);
+    } catch (err) {
+      toast({ title: "Could not edit message", description: err.message, variant: "destructive" });
+    }
+  };
+
+  const confirmDelete = async () => {
+    const msg = deleteTarget;
+    setDeleteTarget(null);
+    if (!msg) return;
+    try {
+      await deleteMessageForEveryone({ ...messageLocation(), messageId: msg._id });
+    } catch (err) {
+      toast({ title: "Could not delete message", description: err.message, variant: "destructive" });
+    }
   };
 
   // Filtered contacts and communities for responsive sidebar
@@ -1055,39 +1339,35 @@ const Chat = () => {
             </div>
 
             {/* Mode switch */}
-            <div className="grid grid-cols-2 p-1 bg-[#FAF7F2] border border-[#DED7CC] rounded-xl text-xs">
-              <button
-                type="button"
-                onClick={() => switchMode("personal")}
-                className={`py-1.5 rounded-lg font-medium transition-colors ${
-                  mode === "personal"
-                    ? "bg-[#26364A] text-white shadow-xs font-semibold"
-                    : "text-[#74706A] hover:text-[#26364A]"
-                }`}
-              >
-                Direct Chats
-              </button>
-              <button
-                type="button"
-                onClick={() => switchMode("community")}
-                className={`py-1.5 rounded-lg font-medium transition-colors ${
-                  mode === "community"
-                    ? "bg-[#26364A] text-white shadow-xs font-semibold"
-                    : "text-[#74706A] hover:text-[#26364A]"
-                }`}
-              >
-                Campus Hubs
-              </button>
+            <div className="grid grid-cols-3 p-1 bg-[#FAF7F2] border border-[#DED7CC] rounded-xl text-xs">
+              {[
+                { id: "personal", label: "Personal" },
+                { id: "public", label: "Public" },
+                { id: "community", label: "Clubs" },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => switchMode(tab.id)}
+                  className={`py-1.5 rounded-lg font-medium transition-colors ${
+                    mode === tab.id
+                      ? "bg-[#26364A] text-white shadow-xs font-semibold"
+                      : "text-[#74706A] hover:text-[#26364A]"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
 
             {/* Quick Search */}
-            <div className="relative">
+            <div className={`relative ${mode === "public" ? "hidden" : ""}`}>
               <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-[#74706A]" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={mode === "community" ? "Search campus hubs..." : "Search contacts..."}
+                placeholder={mode === "community" ? "Search clubs..." : "Search contacts..."}
                 className="w-full pl-8 pr-3 py-1.5 bg-[#FAF7F2] border border-[#DED7CC] rounded-lg text-xs placeholder-[#74706A] focus:outline-none focus:ring-1 focus:ring-[#C65D3A]"
               />
             </div>
@@ -1095,7 +1375,27 @@ const Chat = () => {
 
           {/* List of Direct Contacts or Communities */}
           <div className="flex-1 overflow-y-auto p-2 space-y-1">
-            {mode === "community" ? (
+            {mode === "public" ? (
+              <div className="space-y-2">
+                <div className="w-full text-left p-3 rounded-xl flex items-start gap-3 bg-[#F1EAE0] border border-[#DED7CC]">
+                  <div className="w-10 h-10 rounded-xl bg-white border border-[#DED7CC] flex items-center justify-center text-[#C65D3A] shrink-0">
+                    <Globe className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-[#26364A]">Public Chat</p>
+                    <p className="text-[11px] text-[#74706A] mt-0.5">Everyone on ClgJone - web and app</p>
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-white border border-[#DED7CC] text-[11px] text-[#74706A] space-y-1.5">
+                  <p className="font-semibold text-[#26364A] flex items-center gap-1.5">
+                    <ShieldAlert className="w-3.5 h-3.5 text-[#C65D3A]" /> Chat rules
+                  </p>
+                  <p>Be respectful. Messages with abusive words are blocked.</p>
+                  <p>One message every 2 seconds.</p>
+                  <p>See something wrong? Hover a message and click Report.</p>
+                </div>
+              </div>
+            ) : mode === "community" ? (
               filteredCommunities.length === 0 ? (
                 <div className="p-8 text-center text-xs text-[#74706A] space-y-2">
                   <Users className="w-8 h-8 mx-auto text-[#74706A]/40" />
@@ -1146,7 +1446,7 @@ const Chat = () => {
                 <Users className="w-8 h-8" />
               </div>
               <h3 className="font-display font-bold text-xl text-[#26364A]">
-                {mode === "community" ? "Select a Campus Hub" : "Select a Conversation"}
+                {mode === "community" ? "Select a Club" : "Select a Conversation"}
               </h3>
               <p className="text-sm text-[#74706A] max-w-sm">
                 Connect with verified college students or discuss campus plans and roommate openings.
@@ -1165,18 +1465,26 @@ const Chat = () => {
                     />
                   ) : (
                     <div className="w-10 h-10 rounded-xl bg-[#26364A] text-white flex items-center justify-center font-bold text-sm">
-                      {mode === "community" ? <Users className="w-5 h-5" /> : otherName?.[0]?.toUpperCase() || "S"}
+                      {mode === "public" ? (
+                        <Globe className="w-5 h-5" />
+                      ) : mode === "community" ? (
+                        <Users className="w-5 h-5" />
+                      ) : (
+                        otherName?.[0]?.toUpperCase() || "S"
+                      )}
                     </div>
                   )}
 
                   <div>
                     <h3 className="font-display font-bold text-base text-[#26364A] leading-tight">
-                      {mode === "community" ? selectedCommunity?.name : otherName}
+                      {mode === "public" ? "Public Chat" : mode === "community" ? selectedCommunity?.name : otherName}
                     </h3>
                     <div className="flex items-center gap-1.5 mt-0.5 text-xs text-[#74706A]">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#66856A]"></span>
                       <span>
-                        {mode === "community"
+                        {mode === "public"
+                          ? "Everyone on ClgJone • Moderated"
+                          : mode === "community"
                           ? `${selectedCommunity?.memberCount || 1} members • ${selectedCommunity?.category || "Hub"}`
                           : "Online"}
                       </span>
@@ -1201,7 +1509,9 @@ const Chat = () => {
                   <button
                     type="button"
                     onClick={() => setChatMenuOpen(!chatMenuOpen)}
-                    className="p-2 rounded-xl text-[#74706A] hover:text-[#26364A] hover:bg-[#F1EAE0] transition-colors"
+                    className={`p-2 rounded-xl text-[#74706A] hover:text-[#26364A] hover:bg-[#F1EAE0] transition-colors ${
+                      mode === "public" ? "hidden" : ""
+                    }`}
                   >
                     <MoreVertical className="w-5 h-5" />
                   </button>
@@ -1235,7 +1545,7 @@ const Chat = () => {
                             onClick={handleBlockUser}
                             className="w-full flex items-center gap-2.5 px-4 py-2 text-xs text-[#B94A48] hover:bg-[#B94A48]/10"
                           >
-                            <Ban className="w-3.5 h-3.5" /> Block Student
+                            <Ban className="w-3.5 h-3.5" /> {isBlocked ? "Unblock Student" : "Block Student"}
                           </button>
                         </>
                       ) : (
@@ -1286,15 +1596,25 @@ const Chat = () => {
                     <Loader2 className="w-6 h-6 animate-spin text-[#C65D3A] mx-auto" />
                     <p className="text-xs text-[#74706A]">Loading conversations...</p>
                   </div>
+                ) : communityLocked ? (
+                  <div className="py-16 text-center text-xs text-[#74706A] space-y-2">
+                    <Lock className="w-8 h-8 mx-auto text-[#74706A]/40" />
+                    <p className="font-semibold text-[#26364A]">This club is for members only.</p>
+                    <p>Send a join request - you can read and chat once the creator approves it.</p>
+                  </div>
                 ) : messages.length === 0 ? (
                   <div className="py-16 text-center text-xs text-[#74706A] space-y-1">
                     <p className="font-semibold text-[#26364A]">No messages yet.</p>
                     <p>Say hello to start the conversation!</p>
                   </div>
                 ) : (
-                  messages.map((msg) => {
+                  messages
+                  .filter((msg) => mode === "personal" || !blockedUsers.has(getSenderId(msg)))
+                  .map((msg) => {
                     const isMe = getSenderId(msg) === user?._id;
                     const messageKey = msg._id || msg.clientTempId || Math.random().toString();
+                    // Edit/delete work on Firestore messages (Personal + Public, same as mobile)
+                    const firestoreBacked = mode === "personal" || mode === "public";
 
                     return (
                       <MessageBubble
@@ -1304,6 +1624,10 @@ const Chat = () => {
                         mode={mode}
                         otherName={otherName}
                         onRetry={retryMessage}
+                        onReport={!isMe ? openMessageReport : undefined}
+                        onBlock={!isMe && !blockedUsers.has(getSenderId(msg)) ? blockFromMessage : undefined}
+                        onEdit={firestoreBacked && canEditMessage(msg, isMe) ? startEdit : undefined}
+                        onDelete={firestoreBacked && isMe ? setDeleteTarget : undefined}
                       />
                     );
                   })
@@ -1340,8 +1664,40 @@ const Chat = () => {
               {/* Message Input Composer */}
               <div className="p-4 bg-white border-t border-[#DED7CC]">
                 {isBlocked ? (
+                  <div className="p-3 bg-[#FAF7F2] rounded-xl text-center text-xs text-[#74706A] space-y-2">
+                    <p>You blocked {otherName}. They can't message you.</p>
+                    <Button size="sm" variant="outline" onClick={() => toggleBlock(peerId, otherName)} className="text-xs">
+                      Unblock
+                    </Button>
+                  </div>
+                ) : mode === "personal" && blockedByPeer ? (
                   <div className="p-3 bg-[#FAF7F2] rounded-xl text-center text-xs text-[#74706A]">
-                    You have blocked this student. Unblock from settings to send messages.
+                    You can't reply to this conversation.
+                  </div>
+                ) : communityLocked ? (
+                  <div className="p-4 bg-[#FAF7F2] rounded-xl text-center text-xs text-[#74706A] space-y-3">
+                    <p className="font-semibold text-[#26364A]">
+                      {selectedCommunity?.hasRequested
+                        ? `Join request sent - waiting for the creator of ${selectedCommunity?.name} to approve.`
+                        : `Request to join ${selectedCommunity?.name} to read and send messages.`}
+                    </p>
+                    <div className="flex justify-center gap-2">
+                      <Button
+                        size="sm"
+                        variant={selectedCommunity?.hasRequested ? "outline" : "default"}
+                        onClick={handleCommunityJoinRequest}
+                        disabled={joinBusy}
+                        className="text-xs"
+                      >
+                        {joinBusy ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : selectedCommunity?.hasRequested ? (
+                          "Cancel request"
+                        ) : (
+                          "Request to join"
+                        )}
+                      </Button>
+                    </div>
                   </div>
                 ) : mode === "personal" && peerId && !canChatWithPeer ? (
                   // Privacy rule: no direct chat until the connection request is accepted
@@ -1410,7 +1766,9 @@ const Chat = () => {
                         }
                       }}
                       placeholder={
-                        mode === "community"
+                        mode === "public"
+                          ? "Message everyone... (Shift+Enter for newline)"
+                          : mode === "community"
                           ? `Message ${selectedCommunity?.name}... (Shift+Enter for newline)`
                           : `Message ${otherName}... (Shift+Enter for newline)`
                       }
@@ -1512,12 +1870,77 @@ const Chat = () => {
       </Dialog>
 
       {/* Report User Dialog */}
-      <Dialog open={showReportDialog} onOpenChange={setShowReportDialog}>
+      {/* Edit my message (within 2 minutes) */}
+      <Dialog open={Boolean(editTarget)} onOpenChange={(open) => !open && setEditTarget(null)}>
         <DialogContent className="max-w-md bg-white border border-[#DED7CC] rounded-2xl p-6">
           <DialogHeader>
-            <DialogTitle className="font-display font-bold text-lg text-[#26364A]">Report Student Account</DialogTitle>
+            <DialogTitle className="font-display font-bold text-lg text-[#26364A]">Edit Message</DialogTitle>
             <DialogDescription className="text-xs text-[#74706A]">
-              We take safety seriously. Please describe why you are reporting this user.
+              Messages can be edited for 2 minutes after sending.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 pt-2">
+            <textarea
+              value={editText}
+              onChange={(e) => setEditText(e.target.value)}
+              rows="3"
+              autoFocus
+              className="w-full p-3 bg-[#FAF7F2] border border-[#DED7CC] rounded-xl text-xs text-[#242424] focus:outline-none focus:ring-2 focus:ring-[#C65D3A]"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" size="sm" onClick={() => setEditTarget(null)} className="text-xs">
+                Cancel
+              </Button>
+              <Button
+                variant="hero"
+                size="sm"
+                onClick={saveEdit}
+                disabled={!editText.trim()}
+                className="bg-[#C65D3A] text-white hover:bg-[#A94A2D] text-xs"
+              >
+                Save
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete my message for everyone */}
+      <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <DialogContent className="max-w-md bg-white border border-[#DED7CC] rounded-2xl p-6">
+          <DialogHeader>
+            <DialogTitle className="font-display font-bold text-lg text-[#26364A]">Delete for everyone?</DialogTitle>
+            <DialogDescription className="text-xs text-[#74706A]">
+              This message will be deleted for everyone in this chat, on the website and the app.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button variant="outline" size="sm" onClick={() => setDeleteTarget(null)} className="text-xs">
+              Cancel
+            </Button>
+            <Button variant="destructive" size="sm" onClick={confirmDelete} className="bg-[#B94A48] text-white text-xs">
+              Delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={showReportDialog}
+        onOpenChange={(open) => {
+          setShowReportDialog(open);
+          if (!open) setReportTarget(null);
+        }}
+      >
+        <DialogContent className="max-w-md bg-white border border-[#DED7CC] rounded-2xl p-6">
+          <DialogHeader>
+            <DialogTitle className="font-display font-bold text-lg text-[#26364A]">
+              {reportTarget ? "Report Message" : "Report Student Account"}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[#74706A]">
+              {reportTarget
+                ? `Message from ${reportTarget.sender?.name || "a student"}: "${(reportTarget.content || "attachment").slice(0, 120)}"`
+                : "We take safety seriously. Please describe why you are reporting this user."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 pt-2">
@@ -1529,7 +1952,7 @@ const Chat = () => {
               className="w-full p-3 bg-[#FAF7F2] border border-[#DED7CC] rounded-xl text-xs text-[#242424] focus:outline-none focus:ring-2 focus:ring-[#C65D3A]"
             />
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" size="sm" onClick={() => setShowReportDialog(false)} className="text-xs">
+              <Button variant="outline" size="sm" onClick={() => { setShowReportDialog(false); setReportTarget(null); }} className="text-xs">
                 Cancel
               </Button>
               <Button

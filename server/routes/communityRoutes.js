@@ -8,6 +8,8 @@ import {
   deleteCommunity,
   joinCommunity,
   leaveCommunity,
+  approveJoinRequest,
+  rejectJoinRequest,
   getCommunityMessages,
   sendCommunityMessageFromCommunityRoute,
 } from "../controllers/communityController.js";
@@ -27,6 +29,8 @@ router.route("/:id")
 
 router.post("/:id/join", joinCommunity);
 router.post("/:id/leave", leaveCommunity);
+router.post("/:id/requests/:userId/approve", approveJoinRequest);
+router.post("/:id/requests/:userId/reject", rejectJoinRequest);
 
 // Community Messages routes
 router.get("/:id/messages", getCommunityMessages);

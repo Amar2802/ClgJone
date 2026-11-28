@@ -20,6 +20,7 @@ import {
   Check,
   Search,
   Loader2,
+  Clock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CreateCommunityModal } from "@/components/CreateCommunityModal";
@@ -52,24 +53,52 @@ const Communities = () => {
     return Array.isArray(serverCommunities) ? serverCommunities : [];
   }, [serverCommunities]);
 
+  // Join = send a request; the creator approves it. Clicking again leaves / cancels the request.
   const handleJoinToggle = async (community) => {
+    if (community.isCreator) return;
     try {
       setActionLoadingId(community._id);
 
-      if (community.isMember) {
-        await api.post(`/api/communities/${community._id}/leave`);
-      } else {
-        await api.post(`/api/communities/${community._id}/join`);
-      }
+      const leaving = community.isMember || community.hasRequested;
+      const res = await api.post(`/api/communities/${community._id}/${leaving ? "leave" : "join"}`);
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.communities });
       toast({
-        title: community.isMember ? "Left Community" : "Joined Community!",
-        description: `Successfully updated membership for ${community.name}.`,
+        title: res?.message || (leaving ? "Updated" : "Join request sent"),
+        description: leaving
+          ? `Your membership for ${community.name} was updated.`
+          : `The creator of ${community.name} will review your request.`,
       });
     } catch (err) {
       toast({
         title: "Action failed",
         description: err.message || "Could not update membership.",
+        variant: "destructive",
+      });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  // Creator approves / rejects a join request
+  const handleJoinRequest = async (community, requester, decision) => {
+    const key = `${community._id}:${requester._id || requester.uid}`;
+    try {
+      setActionLoadingId(key);
+      await api.post(
+        `/api/communities/${community._id}/requests/${requester._id || requester.uid}/${decision}`
+      );
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.communities });
+      toast({
+        title: decision === "approve" ? "Request approved" : "Request rejected",
+        description:
+          decision === "approve"
+            ? `${requester.name || "Student"} is now a member of ${community.name}.`
+            : `${requester.name || "Student"} was not added to ${community.name}.`,
+      });
+    } catch (err) {
+      toast({
+        title: "Action failed",
+        description: err.message || "Could not update the request.",
         variant: "destructive",
       });
     } finally {
@@ -218,28 +247,89 @@ const Communities = () => {
                   </div>
                 </div>
 
+                {/* Join requests (only the creator sees these) */}
+                {comm.isCreator && comm.pendingRequests?.length > 0 && (
+                  <div className="mt-4 rounded-xl border border-[#DED7CC] bg-[#FAF7F2] p-3 space-y-2">
+                    <p className="text-[11px] font-semibold text-[#26364A] flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#D6A84F]" />
+                      {comm.pendingRequests.length} join request{comm.pendingRequests.length > 1 ? "s" : ""}
+                    </p>
+                    {comm.pendingRequests.map((requester) => {
+                      const reqKey = `${comm._id}:${requester._id || requester.uid}`;
+                      const busy = actionLoadingId === reqKey;
+                      return (
+                        <div key={reqKey} className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/profile?id=${requester._id || requester.uid}`)}
+                            className="flex-1 min-w-0 text-left text-xs font-medium text-[#242424] truncate hover:text-[#C65D3A]"
+                          >
+                            {requester.name || "Student"}
+                          </button>
+                          <Button
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => handleJoinRequest(comm, requester, "approve")}
+                            className="h-7 px-2.5 text-[11px] bg-[#66856A] text-white hover:bg-[#56735A]"
+                          >
+                            {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : "Approve"}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => handleJoinRequest(comm, requester, "reject")}
+                            className="h-7 px-2.5 text-[11px] border-[#DED7CC] text-[#74706A] hover:bg-[#F1EAE0]"
+                          >
+                            Reject
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {/* Bottom Actions */}
                 <div className="mt-6 pt-4 border-t border-[#DED7CC]/60 flex items-center gap-2">
                   <Button
-                    variant={comm.isMember ? "outline" : "hero"}
+                    variant={comm.isMember || comm.hasRequested ? "outline" : "hero"}
                     size="sm"
-                    disabled={isLoadingAction}
+                    disabled={isLoadingAction || comm.isCreator}
                     onClick={() => handleJoinToggle(comm)}
+                    title={
+                      comm.isCreator
+                        ? "You created this community"
+                        : comm.hasRequested
+                        ? "Click to cancel your join request"
+                        : comm.isMember
+                        ? "Click to leave this community"
+                        : "Ask the creator to let you join"
+                    }
                     className={`flex-1 text-xs h-9 ${
                       comm.isMember
                         ? "bg-[#66856A]/10 text-[#66856A] border-[#66856A]/30 hover:bg-[#66856A]/20"
+                        : comm.hasRequested
+                        ? "bg-[#D6A84F]/10 text-[#9A7429] border-[#D6A84F]/40 hover:bg-[#D6A84F]/20"
                         : "bg-[#C65D3A] text-white hover:bg-[#A94A2D]"
                     }`}
                   >
                     {isLoadingAction ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : comm.isCreator ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 mr-1" /> Your Hub
+                      </>
                     ) : comm.isMember ? (
                       <>
                         <Check className="w-3.5 h-3.5 mr-1" /> Joined
                       </>
+                    ) : comm.hasRequested ? (
+                      <>
+                        <Clock className="w-3.5 h-3.5 mr-1" /> Requested
+                      </>
                     ) : (
                       <>
-                        <Plus className="w-3.5 h-3.5 mr-1" /> Join Hub
+                        <Plus className="w-3.5 h-3.5 mr-1" /> Request to Join
                       </>
                     )}
                   </Button>
@@ -247,9 +337,14 @@ const Communities = () => {
                   <Button
                     variant="outline"
                     size="sm"
+                    disabled={!comm.isMember && !comm.isCreator}
                     onClick={() => navigate(`/chat?mode=community&communityId=${comm._id}`)}
                     className="h-9 px-3.5 border-[#DED7CC] text-[#26364A] hover:bg-[#F1EAE0]"
-                    title="Open community chat discussions"
+                    title={
+                      comm.isMember || comm.isCreator
+                        ? "Open community chat discussions"
+                        : "Join this community to open its chat"
+                    }
                   >
                     <MessageCircle className="w-4 h-4 mr-1.5 text-[#74706A]" />
                     <span className="text-xs">Chat</span>

@@ -9,7 +9,6 @@ import {
   query,
   where,
   orderBy,
-  limit,
   limitToLast,
   onSnapshot,
   serverTimestamp,
@@ -151,6 +150,7 @@ export const mapFirestoreMessageToApp = (data, id) => {
     timestamp: createdAt,
     isRead: Boolean(data.isRead),
     isDeleted: Boolean(data.isDeleted),
+    isEdited: Boolean(data.isEdited),
     clientTempId: data.clientTempId || null,
     type: data.type || "text",
     imageUrl: data.imageUrl || data.fileUrl || "",
@@ -272,10 +272,11 @@ export const sendPersonalChatMessage = async ({
 /**
  * Real-time subscription to community room messages
  */
-export const subscribeToCommunityMessages = (roomId = "global", onUpdate, onError, messageLimit = 50) => {
+export const subscribeToCommunityMessages = (roomId = "global", onUpdate, onError, messageLimit = 200) => {
   const normRoom = roomId || "global";
   const messagesCol = collection(db, "community_rooms", normRoom, "messages");
-  const q = query(messagesCol, orderBy("timestamp", "asc"), limit(messageLimit));
+  // Newest N messages, oldest first (limit() alone showed the OLDEST 50)
+  const q = query(messagesCol, orderBy("timestamp", "asc"), limitToLast(messageLimit));
 
   return onSnapshot(
     q,
@@ -300,6 +301,7 @@ export const sendCommunityChatMessage = async ({
   senderAvatarUrl,
   content,
   media,
+  clientTempId,
 }) => {
   const normRoom = roomId || "global";
   const roomDocRef = doc(db, "community_rooms", normRoom);
@@ -317,6 +319,7 @@ export const sendCommunityChatMessage = async ({
 
   const messagesCol = collection(db, "community_rooms", normRoom, "messages");
   const messageData = {
+    ...(clientTempId ? { clientTempId } : {}),
     chatId: normRoom,
     senderId,
     senderName: senderName || "Student",
@@ -370,4 +373,23 @@ export const markPersonalChatRead = async (chatId, uid) => {
   } catch (e) {
     console.warn("[Firestore chats] Failed to reset unread count:", e);
   }
+};
+
+/**
+ * Report a Public Chat message for review (saved in "reports"; only the
+ * person reporting can create it, nobody can read it from the app).
+ */
+export const reportCommunityMessage = async ({ type = "community_message", roomId = "global", message, reporterId, reason }) => {
+  if (!reporterId || !message?._id) throw new Error("Nothing to report");
+  await addDoc(collection(db, "reports"), {
+    type,
+    roomId,
+    messageId: message._id,
+    messageContent: message.content || "",
+    reportedUserId: message.senderId || message.sender?._id || "",
+    reporterId,
+    reason: (reason || "").slice(0, 500),
+    status: "open",
+    createdAt: serverTimestamp(),
+  });
 };

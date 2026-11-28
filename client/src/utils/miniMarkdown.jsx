@@ -8,33 +8,37 @@ const INLINE = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^
 
 const linkClass = "text-[#C65D3A] underline underline-offset-2 hover:text-[#A94A2D] break-all";
 
-const renderInline = (text, keyPrefix) =>
+// insideLink: text of a link is styled but never turned into another link
+const renderInline = (text, keyPrefix, insideLink = false) =>
   String(text)
     .split(INLINE)
     .filter((part) => part !== "")
     .map((part, i) => {
       const key = `${keyPrefix}-${i}`;
-      if (part.startsWith("**") && part.endsWith("**")) return <strong key={key}>{part.slice(2, -2)}</strong>;
-      if (part.startsWith("`") && part.endsWith("`"))
+      // Bold / italic can contain links (Gemini writes **[name](url)**), so render their inside too
+      if (part.startsWith("**") && part.endsWith("**") && part.length > 4)
+        return <strong key={key}>{renderInline(part.slice(2, -2), key, insideLink)}</strong>;
+      if (part.startsWith("`") && part.endsWith("`") && part.length > 2)
         return (
           <code key={key} className="px-1 py-0.5 rounded bg-[#F1EAE0] text-[11px]">
             {part.slice(1, -1)}
           </code>
         );
       const md = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
-      if (md)
+      if (md && !insideLink)
         return (
           <a key={key} href={md[2]} target="_blank" rel="noopener noreferrer" className={linkClass}>
-            {md[1]}
+            {renderInline(md[1], key, true)}
           </a>
         );
-      if (/^https?:\/\//.test(part))
+      if (/^https?:\/\//.test(part) && !insideLink)
         return (
           <a key={key} href={part} target="_blank" rel="noopener noreferrer" className={linkClass}>
             {part}
           </a>
         );
-      if (part.startsWith("*") && part.endsWith("*") && part.length > 2) return <em key={key}>{part.slice(1, -1)}</em>;
+      if (part.startsWith("*") && part.endsWith("*") && !part.startsWith("**") && part.length > 2)
+        return <em key={key}>{renderInline(part.slice(1, -1), key, insideLink)}</em>;
       return <React.Fragment key={key}>{part}</React.Fragment>;
     });
 

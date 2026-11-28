@@ -1,6 +1,6 @@
 import express from "express";
 import { protect } from "../middleware/auth.js";
-import { askFlux, FluxNotConfiguredError } from "../services/fluxAiService.js";
+import { askFlux, FluxNotConfiguredError, FluxBusyError } from "../services/fluxAiService.js";
 import logger from "../utils/logger.js";
 
 const router = express.Router();
@@ -45,6 +45,9 @@ router.post("/chat", protect, async (req, res) => {
       return res.status(503).json({ message: "Flux AI isn't switched on yet. Please try again later." });
     }
     logger.error(`Flux AI failed for ${req.user.uid}: ${e.message}`);
+    if (e instanceof FluxBusyError) {
+      return res.status(503).json({ message: e.message });
+    }
     const status = e.status === 429 ? 429 : 502;
     res.status(status).json({
       message: status === 429 ? "Flux is very busy right now. Please try again in a minute." : "Flux couldn't answer right now. Please try again.",

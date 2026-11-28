@@ -51,6 +51,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ProfileCompletionCard } from "@/components/ProfileCompletionCard";
 import { MatchCard } from "@/components/MatchCard";
 import { EventCard } from "@/components/EventCard";
+import { LiveEventsSection } from "@/components/LiveEventsSection";
 import { DashboardSkeleton } from "@/components/LoadingSkeleton";
 import { calcMatch, getInitials, getConnectionStatus } from "@/utils/helpers";
 
@@ -1233,6 +1234,9 @@ const Dashboard = () => {
                     ))}
                   </div>
                 )}
+
+                {/* Live events from Unstop, Devpost and Codeforces (same as the mobile app) */}
+                <LiveEventsSection />
               </div>
             )}
 

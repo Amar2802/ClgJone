@@ -262,3 +262,9 @@ npm test --prefix client -- --watchAll=false
 - **Token Verification:** Protected API routes and Socket.io connections verify Firebase ID tokens via the Firebase Admin SDK.
 - **Firestore Security Rules:** Collection-level access control is enforced in [`firestore.rules`](./firestore.rules).
 - **Rate Limiting & Headers:** Dedicated rate limiters (`authLimiter`, `apiLimiter`) protect endpoints alongside `helmet` security headers and strict CORS origin allowlisting.
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).

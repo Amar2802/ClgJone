@@ -2,6 +2,13 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
+import {
+  getConnectionStatusForUI,
+  sendConnectionRequest,
+  acceptConnectionRequest,
+  rejectConnectionRequest,
+  cancelConnection,
+} from "@/services/firestore/connections";
 import { useSavedProfilesQuery, useToggleSaveMutation, QUERY_KEYS } from "@/hooks/useAppData";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -150,7 +157,7 @@ const Profile = () => {
         } else {
           const [userRes, connData] = await Promise.all([
             api.get(`/api/users/${viewId}`),
-            api.get(`/api/connections/status/${viewId}`).catch(() => ({ status: "none", connectionId: null })),
+            getConnectionStatusForUI(currentUser?.uid || currentUser?._id, viewId).catch(() => ({ status: "none", connectionId: null })),
           ]);
           setProfileUser(userRes);
           setConnectionStatus(connData || { status: "none", connectionId: null });
@@ -179,8 +186,8 @@ const Profile = () => {
     try {
       setConnLoading(true);
       setConnectionStatus({ status: "pending_sent", connectionId: null });
-      const res = await api.post("/api/connections/request", { recipientId: viewId });
-      setConnectionStatus({ status: "pending_sent", connectionId: res._id });
+      const res = await sendConnectionRequest(currentUser?.uid || currentUser?._id, viewId);
+      setConnectionStatus({ status: res.status === "accepted" ? "accepted" : "pending_sent", connectionId: res.id });
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections });
       toast({ title: "Connection Request Sent", description: "Request is now pending." });
     } catch (err) {
@@ -197,7 +204,9 @@ const Profile = () => {
     try {
       setConnLoading(true);
       setConnectionStatus((prev) => ({ ...prev, status }));
-      await api.patch(`/api/connections/${connectionStatus.connectionId}`, { status });
+      await (status === "accepted"
+        ? acceptConnectionRequest(connectionStatus.connectionId, currentUser?.uid || currentUser?._id)
+        : rejectConnectionRequest(connectionStatus.connectionId, currentUser?.uid || currentUser?._id));
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections });
       toast({
         title: status === "accepted" ? "Connection Accepted!" : "Connection Declined",
@@ -216,7 +225,7 @@ const Profile = () => {
     try {
       setConnLoading(true);
       setConnectionStatus({ status: "none", connectionId: null });
-      await api.delete(`/api/connections/${connectionStatus.connectionId}`);
+      await cancelConnection(connectionStatus.connectionId);
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections });
       toast({ title: "Request Cancelled" });
     } catch (err) {
@@ -605,13 +614,16 @@ const Profile = () => {
 
                   {/* Message & Bookmark */}
                   <div className="grid grid-cols-4 gap-2">
+                    {/* Privacy: chatting is only allowed after the request is accepted */}
                     <Button
                       variant="secondary"
+                      disabled={connectionStatus?.status !== "accepted"}
+                      title={connectionStatus?.status !== "accepted" ? "Connect first - you can message after they accept" : ""}
                       onClick={() => navigate(`/chat?to=${profileUser._id}&mode=personal`)}
-                      className="col-span-3 text-xs h-10 bg-[#26364A] text-white hover:bg-[#1B2735]"
+                      className="col-span-3 text-xs h-10 bg-[#26364A] text-white hover:bg-[#1B2735] disabled:opacity-50"
                     >
                       <MessageCircle className="w-3.5 h-3.5 mr-1.5" />
-                      Message
+                      {connectionStatus?.status === "accepted" ? "Message" : "Connect to message"}
                     </Button>
                     <Button
                       variant="outline"

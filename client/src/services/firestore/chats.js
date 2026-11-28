@@ -10,6 +10,7 @@ import {
   where,
   orderBy,
   limit,
+  limitToLast,
   onSnapshot,
   serverTimestamp,
 } from "firebase/firestore";
@@ -51,22 +52,32 @@ const getPreviewText = (content, type) =>
 /**
  * Deterministically find or create a 1:1 chat between two user UIDs
  */
+/**
+ * Find the existing 1:1 chat between two users WITHOUT creating one.
+ * Uses the same chats/{id} documents as the mobile app. Chat records written by
+ * the website's Express server (they have a `chatType` field and keep their
+ * messages elsewhere) are skipped, so web and phone always open the same chat.
+ */
+export const findPersonalChat = async (currentUserId, peerId) => {
+  if (!currentUserId || !peerId) return null;
+  const chatsCol = collection(db, "chats");
+  const snap = await getDocs(query(chatsCol, where("participants", "array-contains", currentUserId)));
+  const candidates = snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .filter((c) => (c.participants || []).includes(peerId) && !c.chatType);
+  if (candidates.length === 0) return null;
+  const time = (c) => c.lastMessageTime?.toMillis?.() || 0;
+  candidates.sort((a, b) => time(b) - time(a)); // most recently used first
+  return candidates[0];
+};
+
 export const getOrCreatePersonalChat = async (currentUserId, peerId) => {
   if (!currentUserId || !peerId) throw new Error("Both user IDs are required to open a chat");
 
-  // Check if a chat already exists containing currentUserId
+  const existing = await findPersonalChat(currentUserId, peerId);
+  if (existing) return existing;
+
   const chatsCol = collection(db, "chats");
-  const q = query(chatsCol, where("participants", "array-contains", currentUserId));
-  const snap = await getDocs(q);
-
-  for (const docSnap of snap.docs) {
-    const data = docSnap.data();
-    const participants = data.participants || [];
-    if (participants.includes(peerId)) {
-      return { id: docSnap.id, ...data };
-    }
-  }
-
   // Create new chat document
   const newChatData = {
     participants: [currentUserId, peerId],
@@ -139,6 +150,8 @@ export const mapFirestoreMessageToApp = (data, id) => {
     createdAt: createdAt.toISOString ? createdAt.toISOString() : new Date().toISOString(),
     timestamp: createdAt,
     isRead: Boolean(data.isRead),
+    isDeleted: Boolean(data.isDeleted),
+    clientTempId: data.clientTempId || null,
     type: data.type || "text",
     imageUrl: data.imageUrl || data.fileUrl || "",
     media: data.fileUrl || data.imageUrl
@@ -154,10 +167,12 @@ export const mapFirestoreMessageToApp = (data, id) => {
 /**
  * Real-time subscription to messages in a 1:1 chat
  */
-export const subscribeToChatMessages = (chatId, onUpdate, onError, messageLimit = 50) => {
+export const subscribeToChatMessages = (chatId, onUpdate, onError, messageLimit = 200) => {
   if (!chatId) return () => {};
   const messagesCol = collection(db, "chats", chatId, "messages");
-  const q = query(messagesCol, orderBy("timestamp", "asc"), limit(messageLimit));
+  // The LATEST messages (limitToLast), not the oldest ones - otherwise new
+  // messages in a long chat never show up.
+  const q = query(messagesCol, orderBy("timestamp", "asc"), limitToLast(messageLimit));
 
   return onSnapshot(
     q,
@@ -183,11 +198,13 @@ export const sendPersonalChatMessage = async ({
   receiverId,
   content,
   media,
+  clientTempId,
 }) => {
   if (!chatId || !senderId) throw new Error("chatId and senderId are required to send message");
 
   const messagesCol = collection(db, "chats", chatId, "messages");
   const messageData = {
+    ...(clientTempId ? { clientTempId } : {}),
     chatId,
     senderId,
     senderName: senderName || "Student",

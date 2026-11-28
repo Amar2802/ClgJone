@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
+import { markUiNotificationRead, markAllUiNotificationsRead } from "@/services/firestore/notifications";
 import { useToast } from "@/hooks/useToast";
 import {
   useUsersQuery,
@@ -1305,7 +1306,7 @@ const Dashboard = () => {
                       size="sm"
                       onClick={async () => {
                         try {
-                          await api.patch("/api/notifications/read-all");
+                          await markAllUiNotificationsRead(user?.uid || user?._id, notifications);
                           queryClient.invalidateQueries({ queryKey: QUERY_KEYS.notifications });
                         } catch (err) {
                           console.error("Failed to mark notifications read:", err);
@@ -1338,7 +1339,7 @@ const Dashboard = () => {
                         onClick={async () => {
                           if (!item.isRead) {
                             try {
-                              await api.patch(`/api/notifications/${item._id}/read`);
+                              await markUiNotificationRead(user?.uid || user?._id, item._id);
                               queryClient.invalidateQueries({ queryKey: QUERY_KEYS.notifications });
                             } catch (err) {
                               console.error("Failed to mark notification read:", err);

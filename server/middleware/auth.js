@@ -1,35 +1,73 @@
-import jwt from "jsonwebtoken";
-import User from "../models/User.js";
+import { getAdminAuth, getFirestoreDb } from "../config/firebaseAdmin.js";
+import { docToObj, sanitizeUser } from "../utils/firestoreHelpers.js";
 import logger from "../utils/logger.js";
 
+export const verifyFirebaseToken = async (token) => {
+  const adminAuth = getAdminAuth();
+  return await adminAuth.verifyIdToken(token);
+};
+
 export const protect = async (req, res, next) => {
-  let token;
-
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith("Bearer")
-  ) {
-    try {
-      token = req.headers.authorization.split(" ")[1];
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      
-      req.user = await User.findById(decoded.id).select("-password");
-
-      if (!req.user) {
-        res.status(401);
-        return next(new Error("Not authorized, user not found"));
-      }
-
-      return next();
-    } catch (error) {
-      logger.error(`Token verification failed: ${error.message}`);
-      res.status(401);
-      return next(new Error("Not authorized, token verification failed"));
-    }
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    res.status(401);
+    return next(new Error("Not authorized, no token provided"));
   }
 
+  const token = authHeader.split(" ")[1]?.trim();
   if (!token) {
     res.status(401);
     return next(new Error("Not authorized, no token provided"));
+  }
+
+  try {
+    const decoded = await verifyFirebaseToken(token);
+    const uid = decoded.uid;
+
+    const db = getFirestoreDb();
+    const userDoc = await db.collection("users").doc(uid).get();
+
+    if (!userDoc.exists) {
+      res.status(404);
+      return next(new Error("User profile not found"));
+    }
+
+    const userData = sanitizeUser(docToObj(userDoc));
+    if (userData.accountStatus === "disabled") {
+      res.status(403);
+      return next(new Error("Account is disabled"));
+    }
+
+    req.auth = decoded;
+    req.user = userData;
+    return next();
+  } catch (error) {
+    logger.error(`Firebase token verification failed: ${error.message}`);
+    res.status(401);
+    return next(new Error("Not authorized, token verification failed"));
+  }
+};
+
+export const protectTokenOnly = async (req, res, next) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    res.status(401);
+    return next(new Error("Not authorized, no token provided"));
+  }
+
+  const token = authHeader.split(" ")[1]?.trim();
+  if (!token) {
+    res.status(401);
+    return next(new Error("Not authorized, no token provided"));
+  }
+
+  try {
+    const decoded = await verifyFirebaseToken(token);
+    req.auth = decoded;
+    return next();
+  } catch (error) {
+    logger.error(`Firebase token verification failed: ${error.message}`);
+    res.status(401);
+    return next(new Error("Not authorized, token verification failed"));
   }
 };

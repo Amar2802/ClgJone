@@ -5,10 +5,31 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useNavigate } from "react-router-dom";
 import { Mail, Lock, ArrowLeft, ShieldCheck } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
+import { useToast } from "@/hooks/useToast";
 import { api } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
 import { GoogleAuthButton } from "@/components/GoogleAuthButton";
+import { signInWithEmailAndPassword } from "firebase/auth";
+import { auth, isFirebaseConfigured } from "@/config/firebase";
+
+const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
+
+const getFirebaseAuthError = (error) => {
+  switch (error?.code) {
+    case "auth/invalid-credential":
+    case "auth/user-not-found":
+    case "auth/wrong-password":
+      return "Invalid email or password.";
+    case "auth/invalid-email":
+      return "Please enter a valid email address.";
+    case "auth/user-disabled":
+      return "This account has been disabled.";
+    case "auth/too-many-requests":
+      return "Too many failed attempts. Please try again later.";
+    default:
+      return error?.message || "Invalid credentials";
+  }
+};
 
 const Login = () => {
   const navigate = useNavigate();
@@ -30,20 +51,38 @@ const Login = () => {
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    if (!email || !password) {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !password) {
       toast({
         title: "Please fill in all fields",
         variant: "destructive",
       });
       return;
     }
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      toast({
+        title: "Please enter a valid email address",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!isFirebaseConfigured || !auth) {
+      toast({
+        title: "Authentication service is not configured",
+        variant: "destructive",
+      });
+      return;
+    }
     setLoading(true);
     try {
-      const data = await api.post("/api/auth/login", {
-        email,
-        password,
+      const credential = await signInWithEmailAndPassword(auth, normalizedEmail, password);
+      const idToken = await credential.user.getIdToken();
+      localStorage.setItem("token", idToken);
+      const data = await api.post("/api/auth/session", {
+        name: credential.user.displayName || "",
+        photoURL: credential.user.photoURL || "",
       });
-      signIn(data.token, data);
+      signIn(idToken, data);
       toast({
         title: "Welcome back!",
       });
@@ -54,7 +93,7 @@ const Login = () => {
       }
     } catch (error) {
       toast({
-        title: error.message || "Invalid credentials",
+        title: getFirebaseAuthError(error),
         variant: "destructive",
       });
     } finally {
@@ -62,13 +101,15 @@ const Login = () => {
     }
   };
 
-  const handleGoogleAuthSuccess = async (googleToken) => {
+  const handleGoogleAuthSuccess = async (idToken, firebaseUser) => {
     setLoading(true);
     try {
-      const data = await api.post("/api/auth/google", {
-        token: googleToken,
+      localStorage.setItem("token", idToken);
+      const data = await api.post("/api/auth/session", {
+        name: firebaseUser?.displayName || "",
+        photoURL: firebaseUser?.photoURL || "",
       });
-      signIn(data.token, data);
+      signIn(idToken, data);
       toast({
         title: "Welcome back!",
       });
@@ -158,16 +199,14 @@ const Login = () => {
           <div className="w-full mb-5 flex justify-center">
             <GoogleAuthButton
               onSuccess={handleGoogleAuthSuccess}
-              onError={() => {
+              onError={(message) => {
                 toast({
-                  title: "Google login failed",
+                  title: message || "Google login failed",
                   variant: "destructive",
                 });
               }}
-              theme="outline"
-              size="large"
               text="signin_with"
-              width={350}
+              disabled={loading}
             />
           </div>
 
@@ -186,11 +225,18 @@ const Login = () => {
                 <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#74706A]" />
                 <Input
                   id="email"
+                  name="email"
                   type="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   placeholder="student@university.edu"
                   className="pl-10 h-11 bg-[#FAF7F2] border-[#DED7CC] rounded-xl text-xs text-[#242424]"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  onBlur={() => setEmail((prev) => prev.trim())}
                 />
               </div>
             </div>
@@ -212,7 +258,9 @@ const Login = () => {
                 <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#74706A]" />
                 <Input
                   id="password"
+                  name="password"
                   type="password"
+                  autoComplete="current-password"
                   placeholder="••••••••"
                   className="pl-10 h-11 bg-[#FAF7F2] border-[#DED7CC] rounded-xl text-xs text-[#242424]"
                   value={password}

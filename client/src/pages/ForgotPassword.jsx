@@ -4,25 +4,34 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useNavigate } from "react-router-dom";
-import { Mail, Lock, ArrowLeft, KeyRound, Loader2 } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
-import { api } from "@/services/api";
+import { Mail, Lock, ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
+import { useToast } from "@/hooks/useToast";
+import { sendPasswordResetEmail } from "firebase/auth";
+import { auth, isFirebaseConfigured } from "@/config/firebase";
+
+const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
 
 const ForgotPassword = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
 
-  const [step, setStep] = useState(1); // 1: Send email code, 2: Reset password
+  const [sent, setSent] = useState(false);
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [newPassword, setNewPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleSendCode = async (e) => {
+  const handleSendResetEmail = async (e) => {
     e.preventDefault();
-    if (!email) {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !EMAIL_REGEX.test(normalizedEmail)) {
       toast({
-        title: "Please enter your email address",
+        title: "Please enter a valid email address",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!isFirebaseConfigured || !auth) {
+      toast({
+        title: "Authentication service is not configured",
         variant: "destructive",
       });
       return;
@@ -30,57 +39,23 @@ const ForgotPassword = () => {
 
     setLoading(true);
     try {
-      await api.post("/api/auth/forgot-password", { email });
+      await sendPasswordResetEmail(auth, normalizedEmail);
+      setEmail(normalizedEmail);
+      setSent(true);
       toast({
-        title: "Reset code sent! 📬",
-        description: "Please check your registered email inbox.",
+        title: "Password reset email sent!",
+        description: "Please check your inbox (and spam folder) for the reset link.",
       });
-      setStep(2);
     } catch (error) {
+      const msg =
+        error?.code === "auth/user-not-found"
+          ? "No account found with this email address."
+          : error?.code === "auth/invalid-email"
+          ? "Please enter a valid email address."
+          : error?.message || "Failed to send password reset email.";
       toast({
-        title: "Failed to send code",
-        description: error.message || "Something went wrong.",
-        variant: "destructive",
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleResetPassword = async (e) => {
-    e.preventDefault();
-    if (!code || !newPassword) {
-      toast({
-        title: "Please fill in all fields",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (newPassword.length < 6) {
-      toast({
-        title: "Password must be at least 6 characters long",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    setLoading(true);
-    try {
-      await api.post("/api/auth/reset-password", {
-        email,
-        code,
-        newPassword,
-      });
-      toast({
-        title: "Password Reset Successful! 🎉",
-        description: "You can now log in with your new password.",
-      });
-      navigate("/login");
-    } catch (error) {
-      toast({
-        title: "Reset failed",
-        description: error.message || "Invalid or expired code.",
+        title: "Failed to send reset email",
+        description: msg,
         variant: "destructive",
       });
     } finally {
@@ -93,10 +68,10 @@ const ForgotPassword = () => {
       {/* Left side form */}
       <div className="w-full lg:w-1/2 flex flex-col justify-center px-8 sm:px-16 lg:px-24 xl:px-32 relative">
         <button
-          onClick={() => (step === 2 ? setStep(1) : navigate("/login"))}
+          onClick={() => navigate("/login")}
           className="absolute top-8 left-8 flex items-center gap-2 text-muted-foreground hover:text-foreground text-sm transition-colors"
         >
-          <ArrowLeft className="w-4 h-4" /> {step === 2 ? "Back" : "Back to login"}
+          <ArrowLeft className="w-4 h-4" /> Back to login
         </button>
 
         <div className="max-w-md w-full mx-auto">
@@ -109,27 +84,34 @@ const ForgotPassword = () => {
           </div>
 
           <h1 className="font-display text-3xl font-bold mb-2">
-            {step === 1 ? "Reset Password" : "Enter Verification Code"}
+            {sent ? "Check Your Email" : "Reset Password"}
           </h1>
           <p className="text-muted-foreground mb-8">
-            {step === 1
-              ? "We'll send a 6-digit recovery code to your registered email address."
-              : `Enter the code sent to ${email} and choose a new password.`}
+            {sent
+              ? `We've sent a password reset link to ${email}. Follow the link in your email to choose a new password.`
+              : "Enter your registered email address and we'll send you a password reset link."}
           </p>
 
-          {step === 1 ? (
-            <form onSubmit={handleSendCode} className="space-y-4">
+          {!sent ? (
+            <form onSubmit={handleSendResetEmail} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="email">Email Address</Label>
                 <div className="relative">
                   <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="email"
+                    name="email"
                     type="email"
+                    autoComplete="email"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     placeholder="name@college.edu"
                     className="pl-10"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    onBlur={() => setEmail((prev) => prev.trim())}
                     disabled={loading}
                     required
                   />
@@ -141,55 +123,23 @@ const ForgotPassword = () => {
                 disabled={loading}
               >
                 {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
-                Send Reset Code
+                Send Reset Link
               </Button>
             </form>
           ) : (
-            <form onSubmit={handleResetPassword} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="code">Verification Code</Label>
-                <div className="relative">
-                  <KeyRound className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="code"
-                    type="text"
-                    placeholder="Enter 6-digit code"
-                    className="pl-10 tracking-widest font-mono font-bold"
-                    maxLength={6}
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    disabled={loading}
-                    required
-                  />
-                </div>
+            <div className="space-y-4">
+              <div className="flex items-center gap-3 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">
+                <CheckCircle2 className="w-5 h-5 shrink-0" />
+                <span>Reset link sent to {email}.</span>
               </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="newPassword">New Password</Label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="newPassword"
-                    type="password"
-                    placeholder="At least 6 characters"
-                    className="pl-10"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    disabled={loading}
-                    required
-                  />
-                </div>
-              </div>
-
               <Button
-                type="submit"
+                type="button"
+                onClick={() => navigate("/login")}
                 className="w-full bg-gradient-primary text-primary-foreground font-semibold animate-button-hover"
-                disabled={loading}
               >
-                {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
-                Confirm Reset Password
+                Back to Sign In
               </Button>
-            </form>
+            </div>
           )}
         </div>
       </div>

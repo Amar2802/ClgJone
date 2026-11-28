@@ -1,11 +1,20 @@
 node_modules/
 .env
 .env.*
-.env.example
+!.env.example
 client/.env
 client/.env.*
+!client/.env.example
 server/.env
 server/.env.*
+!server/.env.example
+
+# Credentials & secrets
+*serviceAccount*.json
+*service-account*.json
+*.pem
+*.key
+*.p12
 
 # client builds
 client/build/

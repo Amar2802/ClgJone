@@ -106,7 +106,7 @@ export const AiAssistant = () => {
     } catch (err) {
       reply =
         cannedReply(query) ||
-        (err.status === 429
+        (err.status === 429 || err.status === 503
           ? err.message
           : "Sorry, I couldn't reach Flux right now. Please try again in a moment.");
     }

@@ -1,12 +1,28 @@
 import { useState, useRef, useEffect } from "react";
 import { Sparkles, X, Send, ChevronDown, ChevronUp, HelpCircle } from "lucide-react";
+import { api } from "@/services/api";
+import { MiniMarkdown } from "@/utils/miniMarkdown";
 
 const SUGGESTED_QUESTIONS = [
-  "How can I find a compatible roommate?",
-  "How do I connect with other students?",
-  "How can I discover campus clubs?",
-  "How do I find upcoming campus events?",
+  "Find hostels and PGs near me",
+  "AKTU notes for KCS501 (DBMS)",
+  "Give me a roadmap to become a full stack developer",
+  "Any online hackathons I can join this month?",
+  "Official docs for React",
 ];
+
+// Questions that need the student's location (only then do we ask the browser for it)
+const NEEDS_LOCATION = /\b(near me|nearby|around me|close to me|my location)\b/i;
+
+const getBrowserLocation = () =>
+  new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      () => resolve(null),
+      { timeout: 8000, maximumAge: 10 * 60 * 1000 }
+    );
+  });
 
 const FLUX_KNOWLEDGE_BASE = {
   "How can I find a compatible roommate?":
@@ -29,7 +45,7 @@ export const AiAssistant = () => {
     {
       id: "welcome-1",
       sender: "flux",
-      text: "Hi! I'm Flux AI, your campus companion. I can help you find compatible roommates, connect with peers, discover campus clubs, and explore upcoming college events. What would you like to know?",
+      text: "Hi! I'm **Flux AI**, your campus companion. I can find **hostels & PGs near you**, **AKTU notes** by subject code, **roadmaps**, **official docs** and **live college events** - or help with studies and how ClgJone works. What do you need?",
     },
   ]);
   const [input, setInput] = useState("");
@@ -55,45 +71,48 @@ export const AiAssistant = () => {
     }
   }, [isOpen, messages, isTyping, showSuggestions]);
 
-  const handleSend = (textToSend) => {
+  const cannedReply = (query) => {
+    const lower = query.toLowerCase();
+    if (lower.includes("roommate") || lower.includes("flatmate")) return FLUX_KNOWLEDGE_BASE["How can I find a compatible roommate?"];
+    if (lower.includes("connect") || lower.includes("friend")) return FLUX_KNOWLEDGE_BASE["How do I connect with other students?"];
+    if (lower.includes("club") || lower.includes("communit")) return FLUX_KNOWLEDGE_BASE["How can I discover campus clubs?"];
+    if (lower.includes("event") || lower.includes("hackathon")) return FLUX_KNOWLEDGE_BASE["How do I find upcoming campus events?"];
+    if (lower.includes("verify") || lower.includes("badge")) return FLUX_KNOWLEDGE_BASE["How do I verify my student status?"];
+    return null;
+  };
+
+  const handleSend = async (textToSend) => {
     const query = (textToSend || input).trim();
     if (!query || isTyping) return;
 
     const userMsg = { id: `user-${Date.now()}`, sender: "user", text: query };
-    setMessages((prev) => [...prev, userMsg]);
+    const history = [...messages, userMsg];
+    setMessages(history);
     setInput("");
     setIsTyping(true);
-
-    // If a suggestion was clicked or user typed, collapse full suggestions list into a toggleable strip
     setShowSuggestions(false);
 
-    // Generate intelligent, grounded response
-    setTimeout(() => {
-      let reply = FLUX_KNOWLEDGE_BASE[query];
-      if (!reply) {
-        const lower = query.toLowerCase();
-        if (lower.includes("roommate") || lower.includes("match") || lower.includes("living") || lower.includes("flatmate")) {
-          reply = FLUX_KNOWLEDGE_BASE["How can I find a compatible roommate?"];
-        } else if (lower.includes("connect") || lower.includes("friend") || lower.includes("chat") || lower.includes("message")) {
-          reply = FLUX_KNOWLEDGE_BASE["How do I connect with other students?"];
-        } else if (lower.includes("club") || lower.includes("communit") || lower.includes("hub") || lower.includes("society")) {
-          reply = FLUX_KNOWLEDGE_BASE["How can I discover campus clubs?"];
-        } else if (lower.includes("event") || lower.includes("meetup") || lower.includes("gathering") || lower.includes("hackathon")) {
-          reply = FLUX_KNOWLEDGE_BASE["How do I find upcoming campus events?"];
-        } else if (lower.includes("verify") || lower.includes("badge") || lower.includes("shield") || lower.includes("id")) {
-          reply = FLUX_KNOWLEDGE_BASE["How do I verify my student status?"];
-        } else {
-          reply =
-            "I'm here to help you get the most out of ClgJone! You can ask me how to find compatible roommates, connect with peers, discover student clubs, or check out campus events. Feel free to pick one of the suggested topics below!";
-        }
-      }
+    let reply;
+    try {
+      // Location only when the question needs it (e.g. "hostels near me")
+      const location = NEEDS_LOCATION.test(query) ? await getBrowserLocation() : null;
+      const res = await api.post("/api/ai/chat", {
+        messages: history
+          .filter((m) => !m.id.startsWith("welcome"))
+          .map((m) => ({ role: m.sender === "user" ? "user" : "model", text: m.text })),
+        ...(location ? { location } : {}),
+      });
+      reply = res?.reply;
+    } catch (err) {
+      reply =
+        cannedReply(query) ||
+        (err.status === 429
+          ? err.message
+          : "Sorry, I couldn't reach Flux right now. Please try again in a moment.");
+    }
 
-      setMessages((prev) => [
-        ...prev,
-        { id: `flux-${Date.now()}`, sender: "flux", text: reply },
-      ]);
-      setIsTyping(false);
-    }, 450);
+    setMessages((prev) => [...prev, { id: `flux-${Date.now()}`, sender: "flux", text: reply || "Sorry, I didn't get that." }]);
+    setIsTyping(false);
   };
 
   const handleKeyDown = (e) => {
@@ -190,7 +209,7 @@ export const AiAssistant = () => {
                       : "bg-white text-[#242424] border border-[#DED7CC] rounded-bl-xs max-w-[85%] shadow-xs"
                   }`}
                 >
-                  {msg.text}
+                  {msg.sender === "flux" ? <MiniMarkdown text={msg.text} /> : msg.text}
                 </div>
               </div>
             ))}
@@ -291,6 +310,9 @@ export const AiAssistant = () => {
                 <Send className="w-4 h-4" />
               </button>
             </form>
+            <p className="mt-1.5 text-[10px] text-[#74706A] text-center">
+              Powered by Google Gemini (free tier) - don't share passwords or private details.
+            </p>
           </div>
         </div>
       )}

@@ -24,3 +24,13 @@ describe("college search", () => {
     expect(searchColleges("")).toEqual([]);
   });
 });
+
+describe("state of a place", () => {
+  it("district, nickname and college name", async () => {
+    const { stateOf } = await import("../services/collegesService.js");
+    expect(stateOf("Kapurthala")).toBe("Punjab");
+    expect(stateOf("NH-24, Noida")).toBe("Uttar Pradesh");
+    expect(stateOf("Lovely Professional University")).toBe("Punjab");
+    expect(stateOf("")).toBe(null);
+  });
+});

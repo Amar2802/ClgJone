@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
+import { api } from "@/services/api";
 import { useToast } from "@/hooks/useToast";
 import { subscribeToRoommates } from "@/services/firestore/roommates";
 import {
@@ -94,6 +95,12 @@ const calcCompatibility = (me, other) => {
   return Math.min(99, Math.max(55, Math.round((points / totalPoints) * 100)));
 };
 
+const INDIAN_STATES = ["Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chandigarh",
+  "Chhattisgarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh",
+  "Jammu and Kashmir", "Jharkhand", "Karnataka", "Kerala", "Ladakh", "Lakshadweep", "Madhya Pradesh", "Maharashtra",
+  "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Puducherry", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu",
+  "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal"];
+
 const Roommates = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -147,15 +154,18 @@ const Roommates = () => {
   const [selectedSleep, setSelectedSleep] = useState("All");
   const [selectedCleanliness, setSelectedCleanliness] = useState("All");
   const [selectedCollege, setSelectedCollege] = useState("");
+  const [selectedState, setSelectedState] = useState("");
+  const [stateOfPlace, setStateOfPlace] = useState({});
   const [selectedGender, setSelectedGender] = useState("any");
   const [selectedYear, setSelectedYear] = useState("any");
   const [nonSmoker, setNonSmoker] = useState(false);
   const [nonDrinker, setNonDrinker] = useState(false);
-  const activeFilters = [searchArea, selectedCollege, selectedBudget !== "all", selectedSleep !== "All",
+  const activeFilters = [searchArea, selectedCollege, selectedState, selectedBudget !== "all", selectedSleep !== "All",
     selectedCleanliness !== "All", selectedGender !== "any", selectedYear !== "any", nonSmoker, nonDrinker].filter(Boolean).length;
   const clearFilters = () => {
     setSearchArea("");
     setSelectedCollege("");
+    setSelectedState("");
     setSelectedBudget("all");
     setSelectedSleep("All");
     setSelectedCleanliness("All");
@@ -204,6 +214,14 @@ const Roommates = () => {
 
         if (selectedCollege && !collegeMatches(c.college, selectedCollege)) return false;
 
+        if (selectedState && !selectedCollege) {
+          // state worked out from the student's city / area / college (official list)
+          const places = [c.city, c.area, c.location, c.college].filter(Boolean);
+          const found = places.map((p) => stateOfPlace[p]).find(Boolean);
+          const text = places.join(" ").toLowerCase();
+          if (found !== selectedState && !text.includes(selectedState.toLowerCase())) return false;
+        }
+
         if (selectedBudget !== "all") {
           // budget ranges must overlap (was a text guess before)
           const nums = budgetNumbers(c);
@@ -234,8 +252,21 @@ const Roommates = () => {
         return true;
       })
       .sort((a, b) => b.compatibility - a.compatibility);
-  }, [allCandidates, user, searchArea, selectedBudget, selectedSleep, selectedCleanliness, selectedCollege,
+  }, [allCandidates, user, searchArea, selectedBudget, selectedSleep, selectedCleanliness, selectedCollege, selectedState, stateOfPlace,
       selectedGender, selectedYear, nonSmoker, nonDrinker]);
+
+  // Look up which state each student's places are in (once per list)
+  useEffect(() => {
+    const names = [...new Set(allCandidates.flatMap((c) =>
+      [c.city, c.area, c.preferences?.preferredLocation, c.profile?.college || c.college].filter((x) => x && String(x).trim())
+    ))].slice(0, 200);
+    if (!names.length) return;
+    let cancelled = false;
+    api.get(`/api/colleges/state-of?names=${encodeURIComponent(names.join("|"))}`)
+      .then((r) => !cancelled && setStateOfPlace(r?.states || {}))
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [allCandidates]);
 
   const handleSendConnection = async (targetUserId) => {
     if (!targetUserId || actionLoadingId) return;
@@ -338,7 +369,7 @@ const Roommates = () => {
 
       {/* Filter Controls */}
       <div className="bg-white rounded-2xl border border-[#DED7CC] p-4 sm:p-5 shadow-card space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
           {/* Location / Area Search */}
           <div className="relative">
             <MapPin className="w-4 h-4 text-[#74706A] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -351,8 +382,19 @@ const Roommates = () => {
             />
           </div>
 
+          {/* State */}
+          <select
+            value={selectedState}
+            onChange={(e) => setSelectedState(e.target.value)}
+            className="w-full px-3 py-2.5 bg-[#FAF7F2] border border-[#DED7CC] rounded-xl text-xs text-[#242424] focus:outline-none focus:ring-2 focus:ring-[#C65D3A]"
+          >
+            <option value="">Any state</option>
+            {INDIAN_STATES.map((st) => <option key={st} value={st}>{st}</option>)}
+          </select>
+
           {/* College (official AISHE list) */}
-          <CollegeSearch value={selectedCollege} onChange={setSelectedCollege} placeholder="Any college in India" />
+          <CollegeSearch value={selectedCollege} onChange={setSelectedCollege} state={selectedState}
+            onSelect={(o) => !selectedState && setSelectedState(o.state)} placeholder="Any college in India" />
 
           {/* Budget filter */}
           <div>

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { CollegeSearch } from "@/components/CollegeSearch";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -266,11 +267,12 @@ const ProfileSetup = () => {
                 </div>
                 <div>
                   <Label>College / University</Label>
-                  <Input
+                  <CollegeSearch
                     className="mt-1"
-                    placeholder="e.g. MIT / Stanford"
+                    placeholder="Start typing your college name"
                     value={info.college}
-                    onChange={e => setInfo(f => ({ ...f, college: e.target.value }))}
+                    onChange={(v) => setInfo((f) => ({ ...f, college: v }))}
+                    inputClassName="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                 </div>
                 <div>

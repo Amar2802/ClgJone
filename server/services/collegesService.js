@@ -98,3 +98,38 @@ export const _setIndexForTests = (items) => {
   index = null;
   index = items.map(entry);
 };
+
+// ---- Which state is a city / district / college in? (for the "State" filter)
+const EXTRA_PLACES = {
+  noida: "Uttar Pradesh", "greater noida": "Uttar Pradesh", gurgaon: "Haryana", gurugram: "Haryana",
+  bangalore: "Karnataka", bengaluru: "Karnataka", bombay: "Maharashtra", calcutta: "West Bengal",
+  madras: "Tamil Nadu", "new delhi": "Delhi", delhi: "Delhi", mohali: "Punjab", allahabad: "Uttar Pradesh",
+};
+let placeMap = null;
+const getPlaceMap = () => {
+  if (placeMap) return placeMap;
+  const seen = new Map();
+  for (const e of load()) {
+    const d = e.item.d.toLowerCase().trim();
+    if (!d) continue;
+    if (!seen.has(d)) seen.set(d, new Set());
+    seen.get(d).add(e.item.s);
+  }
+  placeMap = new Map(Object.entries(EXTRA_PLACES));
+  for (const [d, states] of seen) if (states.size === 1 && !placeMap.has(d)) placeMap.set(d, [...states][0]);
+  return placeMap;
+};
+
+/** stateOf("Ghaziabad") -> "Uttar Pradesh"; works for district, city or a college name. */
+export const stateOf = (text) => {
+  const t = String(text || "").toLowerCase().replace(/[^a-z0-9 ,]/g, " ").replace(/\s+/g, " ").trim();
+  if (!t) return null;
+  const places = getPlaceMap();
+  if (places.has(t)) return places.get(t);
+  for (const part of t.split(/[ ,]+/).reverse()) if (part.length > 3 && places.has(part)) return places.get(part);
+  for (const [p, s] of places) if (p.length > 4 && t.includes(p)) return s;
+  // a one-word college name ("Amity", "gnit") has many campuses - don't guess
+  if (t.split(" ").length < 2) return null;
+  const [top] = searchColleges(t, { limit: 1 });
+  return top ? top.state : null;
+};

@@ -22,6 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { getConnectionStatus } from "@/utils/helpers";
 import ConnectionActions from "@/components/ConnectionActions";
+import { CollegeSearch, collegeMatches } from "@/components/CollegeSearch";
 
 const budgetOptions = [
   { label: "All Budgets", value: "all" },
@@ -30,6 +31,16 @@ const budgetOptions = [
   { label: "₹10,000 - ₹15,000", value: "10k_15k" },
   { label: "₹15,000+", value: "above_15k" },
 ];
+
+// "₹5000 - ₹10000" -> [5000, 10000]
+const budgetNumbers = (c) => {
+  if (c.budgetMax || c.budgetMin) return [Number(c.budgetMin) || 0, Number(c.budgetMax) || Number(c.budgetMin) || 0];
+  const n = String(c.preferences?.budgetRange || "").replace(/,/g, "").match(/\d+(?:\.\d+)?\s*k?/gi) || [];
+  const v = n.map((x) => parseFloat(x) * (/k/i.test(x) ? 1000 : 1)).filter((x) => x > 0);
+  return v.length ? [Math.min(...v), Math.max(...v)] : null;
+};
+const BUDGET_RANGES = { under_6k: [0, 6000], "6k_10k": [6000, 10000], "10k_15k": [10000, 15000], above_15k: [15000, 1e9] };
+const YEAR_WORDS = { 1: /1|first|fresh/, 2: /2|second|sophomore/, 3: /3|third|junior/, 4: /4|fourth|final|senior/, pg: /pg|post|master|mba|mca|m\.?tech|graduate/ };
 
 const sleepOptions = ["All", "Early Bird", "Night Owl", "Flexible"];
 const cleanlinessOptions = ["All", "Clean & Tidy", "Moderate", "Relaxed"];
@@ -135,6 +146,24 @@ const Roommates = () => {
   const [selectedBudget, setSelectedBudget] = useState("all");
   const [selectedSleep, setSelectedSleep] = useState("All");
   const [selectedCleanliness, setSelectedCleanliness] = useState("All");
+  const [selectedCollege, setSelectedCollege] = useState("");
+  const [selectedGender, setSelectedGender] = useState("any");
+  const [selectedYear, setSelectedYear] = useState("any");
+  const [nonSmoker, setNonSmoker] = useState(false);
+  const [nonDrinker, setNonDrinker] = useState(false);
+  const activeFilters = [searchArea, selectedCollege, selectedBudget !== "all", selectedSleep !== "All",
+    selectedCleanliness !== "All", selectedGender !== "any", selectedYear !== "any", nonSmoker, nonDrinker].filter(Boolean).length;
+  const clearFilters = () => {
+    setSearchArea("");
+    setSelectedCollege("");
+    setSelectedBudget("all");
+    setSelectedSleep("All");
+    setSelectedCleanliness("All");
+    setSelectedGender("any");
+    setSelectedYear("any");
+    setNonSmoker(false);
+    setNonDrinker(false);
+  };
 
   const loading = loadingCandidates && candidates.length === 0;
 
@@ -173,13 +202,26 @@ const Roommates = () => {
           if (!matchLoc && !matchName && !matchCol) return false;
         }
 
+        if (selectedCollege && !collegeMatches(c.college, selectedCollege)) return false;
+
         if (selectedBudget !== "all") {
-          const b = c.budget.toLowerCase();
-          if (selectedBudget === "under_6k" && !b.includes("6") && !b.includes("5") && !b.includes("under")) return false;
-          if (selectedBudget === "6k_10k" && !b.includes("8") && !b.includes("10") && !b.includes("6")) return false;
-          if (selectedBudget === "10k_15k" && !b.includes("12") && !b.includes("15") && !b.includes("10")) return false;
-          if (selectedBudget === "above_15k" && !b.includes("15") && !b.includes("20") && !b.includes("+")) return false;
+          // budget ranges must overlap (was a text guess before)
+          const nums = budgetNumbers(c);
+          const [lo, hi] = BUDGET_RANGES[selectedBudget];
+          if (!nums || nums[1] < lo || nums[0] > hi) return false;
         }
+
+        if (selectedGender !== "any") {
+          const g = String(c.profile?.gender || c.gender || "").toLowerCase();
+          if (g !== selectedGender) return false;
+        }
+
+        if (selectedYear !== "any" && !YEAR_WORDS[selectedYear].test(String(c.year).toLowerCase())) return false;
+
+        const smoke = String(c.preferences?.smokingPreference || c.smoking || "").toLowerCase();
+        if (nonSmoker && smoke && !/^(no|non)/.test(smoke)) return false;
+        const drink = String(c.preferences?.drinkingPreference || c.drinking || "").toLowerCase();
+        if (nonDrinker && drink && !/^(no|non)/.test(drink)) return false;
 
         if (selectedSleep !== "All") {
           if (!c.sleep.toLowerCase().includes(selectedSleep.toLowerCase())) return false;
@@ -192,7 +234,8 @@ const Roommates = () => {
         return true;
       })
       .sort((a, b) => b.compatibility - a.compatibility);
-  }, [allCandidates, user, searchArea, selectedBudget, selectedSleep, selectedCleanliness]);
+  }, [allCandidates, user, searchArea, selectedBudget, selectedSleep, selectedCleanliness, selectedCollege,
+      selectedGender, selectedYear, nonSmoker, nonDrinker]);
 
   const handleSendConnection = async (targetUserId) => {
     if (!targetUserId || actionLoadingId) return;
@@ -295,7 +338,7 @@ const Roommates = () => {
 
       {/* Filter Controls */}
       <div className="bg-white rounded-2xl border border-[#DED7CC] p-4 sm:p-5 shadow-card space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {/* Location / Area Search */}
           <div className="relative">
             <MapPin className="w-4 h-4 text-[#74706A] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -303,10 +346,13 @@ const Roommates = () => {
               type="text"
               value={searchArea}
               onChange={(e) => setSearchArea(e.target.value)}
-              placeholder="Filter by area or college..."
+              placeholder="Filter by area or city..."
               className="w-full pl-10 pr-4 py-2.5 bg-[#FAF7F2] border border-[#DED7CC] rounded-xl text-xs text-[#242424] placeholder-[#74706A] focus:outline-none focus:ring-2 focus:ring-[#C65D3A]"
             />
           </div>
+
+          {/* College (official AISHE list) */}
+          <CollegeSearch value={selectedCollege} onChange={setSelectedCollege} placeholder="Any college in India" />
 
           {/* Budget filter */}
           <div>
@@ -351,6 +397,39 @@ const Roommates = () => {
             </select>
           </div>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {[["any", "Any gender"], ["male", "Male"], ["female", "Female"]].map(([v, l]) => (
+            <button key={v} type="button" onClick={() => setSelectedGender(v)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${selectedGender === v ? "bg-[#26364A] text-white" : "bg-[#FAF7F2] border border-[#DED7CC] text-[#26364A] hover:bg-[#F1EAE0]"}`}>
+              {l}
+            </button>
+          ))}
+          <span className="w-px h-5 bg-[#DED7CC] mx-1" />
+          {[["any", "Any year"], ["1", "1st"], ["2", "2nd"], ["3", "3rd"], ["4", "4th"], ["pg", "PG"]].map(([v, l]) => (
+            <button key={v} type="button" onClick={() => setSelectedYear(v)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${selectedYear === v ? "bg-[#26364A] text-white" : "bg-[#FAF7F2] border border-[#DED7CC] text-[#26364A] hover:bg-[#F1EAE0]"}`}>
+              {l}
+            </button>
+          ))}
+          <span className="w-px h-5 bg-[#DED7CC] mx-1" />
+          <label className="flex items-center gap-1.5 text-xs text-[#26364A] cursor-pointer">
+            <input type="checkbox" checked={nonSmoker} onChange={(e) => setNonSmoker(e.target.checked)} className="accent-[#C65D3A]" />
+            Non-smoker
+          </label>
+          <label className="flex items-center gap-1.5 text-xs text-[#26364A] cursor-pointer">
+            <input type="checkbox" checked={nonDrinker} onChange={(e) => setNonDrinker(e.target.checked)} className="accent-[#C65D3A]" />
+            Non-drinker
+          </label>
+          <span className="ml-auto text-xs text-[#74706A]">
+            {processedRoommates.length} match{processedRoommates.length === 1 ? "" : "es"}
+            {activeFilters > 0 && (
+              <button type="button" onClick={clearFilters} className="ml-2 font-semibold text-[#C65D3A] hover:text-[#A94A2D]">
+                Clear all ({activeFilters})
+              </button>
+            )}
+          </span>
+        </div>
       </div>
 
       {/* Roommates Grid */}
@@ -369,11 +448,7 @@ const Roommates = () => {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => {
-              setSearchArea("");
-              setSelectedSleep("All");
-              setSelectedCleanliness("All");
-            }}
+            onClick={clearFilters}
           >
             Clear Filters
           </Button>

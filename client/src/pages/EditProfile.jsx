@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { CollegeSearch } from "@/components/CollegeSearch";
 import { useNavigate } from "react-router-dom";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -480,11 +481,12 @@ const EditProfile = () => {
                   </div>
                   <div>
                     <Label htmlFor="college" className="font-title-md text-xs text-on-surface-variant">College / University</Label>
-                    <Input
+                    <CollegeSearch
                       id="college"
+                      className="mt-1.5"
                       value={basic.college}
-                      onChange={(e) => setBasic({ ...basic, college: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                      onChange={(v) => setBasic({ ...basic, college: v })}
+                      inputClassName="w-full h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
                     />
                   </div>
                   <div>

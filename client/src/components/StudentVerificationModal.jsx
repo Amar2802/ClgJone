@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/useToast";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
+import { uploadChatAttachment } from "@/utils/cloudinary";
 
 export const StudentVerificationModal = ({ isOpen, onClose }) => {
   const { user, updateUser } = useAuth();
@@ -30,15 +31,30 @@ export const StudentVerificationModal = ({ isOpen, onClose }) => {
 
     setVerifying(true);
     try {
+      let documentUrl = "";
+      let documentName = "";
+      if (idFile) {
+        const uploaded = await uploadChatAttachment(idFile, {
+          scope: "personal",
+          key: `verification_${user?.uid || user?._id || "student"}`,
+        });
+        documentUrl = uploaded.url;
+        documentName = uploaded.name || idFile.name;
+      }
+
       const res = await api.put("/api/profile/verify", {
-        verificationMethod: "college-email",
+        verificationMethod: documentUrl ? "document" : "college-email",
         collegeEmail: eduEmail,
         collegeIdNumber: studentIdNum,
+        ...(documentUrl ? { documentUrl, documentName } : {}),
       });
       updateUser(res.user);
+      const isVerified = res.user?.verificationStatus === "verified";
       toast({
-        title: "Student Account Verified!",
-        description: "Congratulations! You now have the verified student badge.",
+        title: isVerified ? "Student Account Verified!" : "Verification Submitted",
+        description: isVerified
+          ? "Congratulations! You now have the verified student badge."
+          : res.message || "Your verification request has been submitted for review.",
       });
       onClose();
     } catch (err) {

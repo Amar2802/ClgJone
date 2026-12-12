@@ -92,7 +92,7 @@ const Discover = () => {
   const filteredStudents = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     return students
-      .filter((s) => s._id !== user?._id)
+      .filter((s) => (s.uid || s._id) !== (user?.uid || user?._id))
       .map((s) => {
         const studentProfile = {
           college: s.profile?.college || s.college || "",
@@ -114,7 +114,13 @@ const Discover = () => {
           match,
           interests: s.interests || [],
           location: s.city ? `${s.city}${s.state ? `, ${s.state}` : ""}` : (s.preferences?.preferredLocation || "Campus Area"),
-          lookingForRoommate: Boolean(s.preferences?.budgetRange || s.preferences?.sleepSchedule),
+          lookingForRoommate: Boolean(
+            s.lookingForRoommate ||
+              s.accommodationIntent?.includes("roommate") ||
+              s.preferences?.accommodationIntent?.includes("roommate") ||
+              s.preferences?.budgetRange ||
+              s.preferences?.sleepSchedule
+          ),
         };
       })
       .filter((s) => {

@@ -783,7 +783,7 @@ const Chat = () => {
     }
     if (!socket) return;
 
-    if (mode === "community" && selectedCommunity) {
+    if (mode === "community" && selectedCommunity && isCommunityMember) {
       socket.emit("join_community", selectedCommunity._id);
     }
 
@@ -868,7 +868,7 @@ const Chat = () => {
       socket.off("typing", handleTypingEvent);
       socket.off("stop_typing", handleStopTypingEvent);
     };
-  }, [mode, selectedCommunity, peerId, user?._id]);
+  }, [mode, selectedCommunity, isCommunityMember, peerId, user?._id]);
 
   // Track scroll position to prevent disruptive autoscrolls when browsing history
   const handleScroll = (e) => {
@@ -978,7 +978,11 @@ const Chat = () => {
     setMessages((prev) => [...prev, optimisticMsg]);
 
     const convKey =
-      mode === "community" ? `community:${selectedCommunity?._id}` : `personal:${peerId}`;
+      mode === "community"
+        ? `community:${selectedCommunity?._id}`
+        : mode === "public"
+        ? `public:${PUBLIC_ROOM_ID}`
+        : `personal:${peerId}`;
     if (conversationCacheRef.current[convKey]) {
       conversationCacheRef.current[convKey].messages = [
         ...conversationCacheRef.current[convKey].messages,
@@ -1035,7 +1039,9 @@ const Chat = () => {
           convKey
         ].messages.map((m) =>
           m.clientTempId === tempId || m._id === tempId
-            ? { ...res, clientTempId: tempId, status: "sent" }
+            ? res
+              ? { ...res, clientTempId: tempId, status: "sent" }
+              : { ...m, status: "sent" }
             : m
         );
       }

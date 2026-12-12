@@ -58,7 +58,7 @@ export const useSavedProfilesQuery = (options = {}) => {
     queryKey: QUERY_KEYS.savedProfiles,
     queryFn: async () => {
       const data = await api.get("/api/users/saved");
-      return (data || []).map((p) => (typeof p === "object" ? p._id : p));
+      return (data || []).map((p) => (typeof p === "object" ? p._id || p.uid : p));
     },
     enabled: Boolean(user),
     staleTime: 2 * 60 * 1000,

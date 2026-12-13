@@ -13,9 +13,7 @@
     "test": "npm run test --prefix server && cross-env CI=true npm test --prefix client"
   },
   "dependencies": {
-    "concurrently": "^8.2.2",
-    "dotenv": "^18.0.8",
-    "jsonwebtoken": "^9.0.3"
+    "concurrently": "^8.2.2"
   },
   "devDependencies": {
     "cross-env": "^10.1.0"

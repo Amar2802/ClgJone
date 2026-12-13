@@ -111,13 +111,3 @@ export const verifyProfileSchema = Joi.object({
     notes: Joi.string().allow("").optional(),
   }),
 });
-
-export const changePasswordSchema = Joi.object({
-  body: Joi.object({
-    currentPassword: Joi.string().allow("").optional(),
-    newPassword: Joi.string().min(6).required().messages({
-      "string.min": "New password must be at least 6 characters long",
-      "any.required": "New password is required",
-    }),
-  }),
-});

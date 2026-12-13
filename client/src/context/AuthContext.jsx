@@ -1,11 +1,12 @@
-import { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import {
   onAuthStateChanged,
+  onIdTokenChanged,
   signOut as firebaseSignOut,
   getRedirectResult,
 } from "firebase/auth";
-import { auth, isFirebaseConfigured } from "@/config/firebase";
-import { api } from "@/services/api";
+import { auth, isFirebaseConfigured, persistenceReady } from "@/config/firebase";
+import { api, refreshAuthToken, isPermanentAuthError } from "@/services/api";
 import { initiateSocketConnection, disconnectSocket } from "@/utils/socket";
 import { isTokenExpired } from "@/utils/token";
 
@@ -22,14 +23,20 @@ const AuthContext = createContext({
 export const useAuth = () => useContext(AuthContext);
 
 export const AuthProvider = ({ children }) => {
+  const syncSeqRef = useRef(0);
+
   const [user, setUser] = useState(() => {
     try {
       const token = localStorage.getItem("token");
-      if (!token || isTokenExpired(token)) {
-        if (token) {
-          localStorage.removeItem("token");
-          localStorage.removeItem("user");
+      if (!isFirebaseConfigured || !auth) {
+        if (!token || isTokenExpired(token)) {
+          if (token) {
+            localStorage.removeItem("token");
+            localStorage.removeItem("user");
+          }
+          return null;
         }
+      } else if (!token) {
         return null;
       }
       const cached = localStorage.getItem("user");
@@ -51,8 +58,31 @@ export const AuthProvider = ({ children }) => {
     }
   });
 
+  const clearStoredSession = useCallback(() => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    setUser(null);
+    disconnectSocket();
+  }, []);
+
+  const restoreCachedUser = useCallback(() => {
+    const cached = localStorage.getItem("user");
+    if (!cached) return null;
+    try {
+      const cachedUserData = JSON.parse(cached);
+      setUser(cachedUserData);
+      const userId = cachedUserData?.uid || cachedUserData?._id;
+      if (userId) {
+        initiateSocketConnection(userId);
+      }
+      return cachedUserData;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const syncUserFromToken = useCallback(async (token) => {
-    if (!token || isTokenExpired(token)) {
+    if (!token || ((!isFirebaseConfigured || !auth) && isTokenExpired(token))) {
       if (token) {
         localStorage.removeItem("token");
         localStorage.removeItem("user");
@@ -62,10 +92,12 @@ export const AuthProvider = ({ children }) => {
       return null;
     }
 
+    const seq = ++syncSeqRef.current;
+
     try {
       const userData = await api.get("/api/users/me");
 
-      if (localStorage.getItem("token") === token) {
+      if (syncSeqRef.current === seq) {
         setUser(userData);
         localStorage.setItem("user", JSON.stringify(userData));
         const userId = userData?.uid || userData?._id;
@@ -77,49 +109,47 @@ export const AuthProvider = ({ children }) => {
     } catch (error) {
       console.error("Failed to fetch current user:", error);
 
-      if (localStorage.getItem("token") === token) {
-        if (error.status === 401 || error.status === 403) {
-          localStorage.removeItem("token");
-          localStorage.removeItem("user");
-          setUser(null);
-          disconnectSocket();
-        } else if (error.status === 404 && auth?.currentUser) {
-          try {
-            const sessionData = await api.post("/api/auth/session", {
-              name: auth.currentUser.displayName || "",
-              photoURL: auth.currentUser.photoURL || "",
-            });
+      if (syncSeqRef.current !== seq) {
+        return null;
+      }
+
+      if (error.status === 401) {
+        clearStoredSession();
+      } else if (error.status === 403) {
+        if (error.message?.toLowerCase().includes("disabled")) {
+          clearStoredSession();
+        } else {
+          restoreCachedUser();
+        }
+      } else if (error.status === 404 && auth?.currentUser) {
+        try {
+          const sessionData = await api.post("/api/auth/session", {
+            name: auth.currentUser.displayName || "",
+            photoURL: auth.currentUser.photoURL || "",
+          });
+          if (syncSeqRef.current === seq) {
             setUser(sessionData);
             localStorage.setItem("user", JSON.stringify(sessionData));
             const userId = sessionData?.uid || sessionData?._id;
             if (userId) {
               initiateSocketConnection(userId);
             }
-            return sessionData;
-          } catch (sessionErr) {
-            console.error("Failed to initialize user session:", sessionErr);
           }
-        } else {
-          const cached = localStorage.getItem("user");
-          if (cached) {
-            try {
-              const cachedUserData = JSON.parse(cached);
-              setUser(cachedUserData);
-              const userId = cachedUserData?.uid || cachedUserData?._id;
-              if (userId) {
-                initiateSocketConnection(userId);
-              }
-            } catch {
-              // ignore json parse error
-            }
-          }
+          return sessionData;
+        } catch (sessionErr) {
+          console.error("Failed to initialize user session:", sessionErr);
+          restoreCachedUser();
         }
+      } else {
+        restoreCachedUser();
       }
       return null;
     } finally {
-      setLoading(false);
+      if (syncSeqRef.current === seq) {
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [clearStoredSession, restoreCachedUser]);
 
   const fetchCurrentUser = useCallback(async () => {
     if (auth?.currentUser) {
@@ -129,41 +159,67 @@ export const AuthProvider = ({ children }) => {
           localStorage.setItem("token", freshToken);
           return await syncUserFromToken(freshToken);
         }
-      } catch {
-        // fallback to stored token
+      } catch (err) {
+        if (!isPermanentAuthError(err)) {
+          restoreCachedUser();
+          setLoading(false);
+          return null;
+        }
       }
     }
     const token = localStorage.getItem("token");
     return await syncUserFromToken(token);
-  }, [syncUserFromToken]);
+  }, [syncUserFromToken, restoreCachedUser]);
 
   useEffect(() => {
-    let unsubscribe = () => {};
+    let active = true;
+    let unsubscribeAuth = () => {};
+    let unsubscribeToken = () => {};
 
     if (isFirebaseConfigured && auth) {
-      getRedirectResult(auth).catch((err) => {
-        if (err?.code !== "auth/operation-not-supported-in-this-environment") {
-          console.error("Google redirect result error:", err);
-        }
-      });
+      persistenceReady.then(() => {
+        if (!active) return;
 
-      unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-        if (firebaseUser) {
-          try {
-            const idToken = await firebaseUser.getIdToken();
-            localStorage.setItem("token", idToken);
-            await syncUserFromToken(idToken);
-          } catch (err) {
-            console.error("Firebase auth state sync error:", err);
+        getRedirectResult(auth).catch((err) => {
+          if (err?.code !== "auth/operation-not-supported-in-this-environment") {
+            console.error("Google redirect result error:", err);
+          }
+        });
+
+        unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
+          if (!active) return;
+          if (firebaseUser) {
+            try {
+              const idToken = await firebaseUser.getIdToken();
+              localStorage.setItem("token", idToken);
+              await syncUserFromToken(idToken);
+            } catch (err) {
+              console.error("Firebase auth state sync error:", err);
+              if (isPermanentAuthError(err)) {
+                clearStoredSession();
+              } else {
+                restoreCachedUser();
+              }
+              setLoading(false);
+            }
+          } else {
+            syncSeqRef.current += 1;
+            clearStoredSession();
             setLoading(false);
           }
-        } else {
-          localStorage.removeItem("token");
-          localStorage.removeItem("user");
-          setUser(null);
-          disconnectSocket();
-          setLoading(false);
-        }
+        });
+
+        unsubscribeToken = onIdTokenChanged(auth, async (firebaseUser) => {
+          if (!active || !firebaseUser) return;
+          try {
+            const idToken = await firebaseUser.getIdToken();
+            if (idToken) {
+              localStorage.setItem("token", idToken);
+            }
+          } catch {
+            // Keep existing token on transient refresh error
+          }
+        });
       });
     } else {
       fetchCurrentUser();
@@ -172,37 +228,61 @@ export const AuthProvider = ({ children }) => {
     const handleUnauthorized = async () => {
       if (auth?.currentUser) {
         try {
-          const refreshed = await auth.currentUser.getIdToken(true);
+          const refreshed = await refreshAuthToken();
           if (refreshed) {
-            localStorage.setItem("token", refreshed);
             await syncUserFromToken(refreshed);
             return;
           }
-        } catch {
-          // Fall through to sign out
+        } catch (err) {
+          if (!isPermanentAuthError(err)) {
+            setLoading(false);
+            return;
+          }
         }
       }
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      setUser(null);
-      disconnectSocket();
+      syncSeqRef.current += 1;
+      clearStoredSession();
       setLoading(false);
+    };
+
+    const handleStorageChange = (e) => {
+      if (e.key === "token") {
+        if (!e.newValue) {
+          syncSeqRef.current += 1;
+          setUser(null);
+          disconnectSocket();
+          setLoading(false);
+        } else if (e.newValue !== e.oldValue) {
+          fetchCurrentUser();
+        }
+      } else if (e.key === "user" && e.newValue) {
+        try {
+          setUser(JSON.parse(e.newValue));
+        } catch {
+          // ignore malformed storage
+        }
+      }
     };
 
     if (typeof window !== "undefined") {
       window.addEventListener("auth:unauthorized", handleUnauthorized);
+      window.addEventListener("storage", handleStorageChange);
     }
 
     return () => {
-      unsubscribe();
+      active = false;
+      unsubscribeAuth();
+      unsubscribeToken();
       if (typeof window !== "undefined") {
         window.removeEventListener("auth:unauthorized", handleUnauthorized);
+        window.removeEventListener("storage", handleStorageChange);
       }
       disconnectSocket();
     };
-  }, [fetchCurrentUser, syncUserFromToken]);
+  }, [fetchCurrentUser, syncUserFromToken, clearStoredSession, restoreCachedUser]);
 
   const persistAuthSession = useCallback((token, userData) => {
+    syncSeqRef.current += 1;
     localStorage.setItem("token", token);
     if (userData) {
       localStorage.setItem("user", JSON.stringify(userData));
@@ -216,12 +296,10 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const clearAuthSession = useCallback(() => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    setUser(null);
-    disconnectSocket();
+    syncSeqRef.current += 1;
+    clearStoredSession();
     setLoading(false);
-  }, []);
+  }, [clearStoredSession]);
 
   const signIn = persistAuthSession;
   const signUp = persistAuthSession;

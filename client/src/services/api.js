@@ -14,6 +14,38 @@ const AUTH_PATHS = [
 const isAuthPath = (path = "") =>
   AUTH_PATHS.some((authPath) => path.startsWith(authPath));
 
+const PERMANENT_AUTH_ERROR_CODES = new Set([
+  "auth/user-disabled",
+  "auth/user-not-found",
+  "auth/user-token-expired",
+  "auth/invalid-user-token",
+  "auth/requires-recent-login",
+]);
+
+export const isPermanentAuthError = (error) =>
+  Boolean(error?.code && PERMANENT_AUTH_ERROR_CODES.has(error.code));
+
+let refreshPromise = null;
+
+export async function refreshAuthToken() {
+  if (!auth?.currentUser) return null;
+  if (refreshPromise) return refreshPromise;
+
+  refreshPromise = (async () => {
+    try {
+      const freshToken = await auth.currentUser.getIdToken(true);
+      if (freshToken) {
+        localStorage.setItem("token", freshToken);
+      }
+      return freshToken || null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
 async function getAuthToken() {
   if (auth?.currentUser) {
     try {
@@ -29,15 +61,26 @@ async function getAuthToken() {
   return localStorage.getItem("token");
 }
 
+function dispatchUnauthorized(path, status) {
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(
+      new CustomEvent("auth:unauthorized", {
+        detail: { path, status },
+      })
+    );
+  }
+}
+
 async function request(path, options = {}) {
+  const { _retried = false, ...restOptions } = options;
   const token = await getAuthToken();
-  const headers = new Headers(options.headers);
+  const headers = new Headers(restOptions.headers);
 
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const fetchOptions = { ...options, headers };
+  const fetchOptions = { ...restOptions, headers };
 
   if (fetchOptions.body && !(fetchOptions.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
@@ -70,13 +113,20 @@ async function request(path, options = {}) {
     error.errors = errorData.errors;
 
     if (response.status === 401 && token && !isAuthPath(path)) {
-      if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
-        window.dispatchEvent(
-          new CustomEvent("auth:unauthorized", {
-            detail: { path, status: response.status },
-          })
-        );
+      if (!_retried && auth?.currentUser) {
+        try {
+          const refreshed = await refreshAuthToken();
+          if (refreshed) {
+            return await request(path, { ...restOptions, _retried: true });
+          }
+        } catch (refreshErr) {
+          if (isPermanentAuthError(refreshErr)) {
+            dispatchUnauthorized(path, response.status);
+          }
+          throw error;
+        }
       }
+      dispatchUnauthorized(path, response.status);
     }
 
     throw error;

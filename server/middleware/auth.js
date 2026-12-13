@@ -20,10 +20,17 @@ export const protect = async (req, res, next) => {
     return next(new Error("Not authorized, no token provided"));
   }
 
+  let decoded;
   try {
-    const decoded = await verifyFirebaseToken(token);
-    const uid = decoded.uid;
+    decoded = await verifyFirebaseToken(token);
+  } catch (error) {
+    logger.error(`Firebase token verification failed: ${error.message}`);
+    res.status(401);
+    return next(new Error("Not authorized, token verification failed"));
+  }
 
+  try {
+    const uid = decoded.uid;
     const db = getFirestoreDb();
     const userDoc = await db.collection("users").doc(uid).get();
 
@@ -42,9 +49,8 @@ export const protect = async (req, res, next) => {
     req.user = userData;
     return next();
   } catch (error) {
-    logger.error(`Firebase token verification failed: ${error.message}`);
-    res.status(401);
-    return next(new Error("Not authorized, token verification failed"));
+    logger.error(`Failed to load user profile for ${decoded.uid}: ${error.message}`);
+    return next(error);
   }
 };
 

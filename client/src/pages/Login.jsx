@@ -10,7 +10,7 @@ import { api } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
 import { GoogleAuthButton } from "@/components/GoogleAuthButton";
 import { signInWithEmailAndPassword } from "firebase/auth";
-import { auth, isFirebaseConfigured } from "@/config/firebase";
+import { auth, isFirebaseConfigured, persistenceReady } from "@/config/firebase";
 
 const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
 
@@ -75,6 +75,7 @@ const Login = () => {
     }
     setLoading(true);
     try {
+      await persistenceReady;
       const credential = await signInWithEmailAndPassword(auth, normalizedEmail, password);
       const idToken = await credential.user.getIdToken();
       localStorage.setItem("token", idToken);

@@ -32,6 +32,7 @@ app.use(helmet());
 
 const rawOrigins = [
   process.env.CLIENT_URL,
+  "https://clgjone-web.vercel.app",
   "https://clgjone-client.vercel.app",
   "http://localhost:3000",
   "http://localhost:5173",

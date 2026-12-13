@@ -330,4 +330,61 @@ describe("AuthContext Session Persistence & Lifecycle", () => {
 
     getSpy.mockRestore();
   });
+
+  it("should PRESERVE stored token and cached user on 403 forbidden error", async () => {
+    const validToken = createMockJwt(3600);
+    const cachedUser = { _id: "user123", name: "Persisted User", profileCompleted: true };
+    localStorage.setItem("token", validToken);
+    localStorage.setItem("user", JSON.stringify(cachedUser));
+
+    const forbiddenError = new Error("Forbidden");
+    forbiddenError.status = 403;
+    const getSpy = jest.spyOn(api, "get").mockRejectedValue(forbiddenError);
+
+    act(() => {
+      root.render(
+        <AuthProvider>
+          <AuthConsumer />
+        </AuthProvider>
+      );
+    });
+
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(localStorage.getItem("token")).toBe(validToken);
+    expect(container.querySelector("#user-state").textContent).toContain("Persisted User");
+    getSpy.mockRestore();
+  });
+
+  it("should sync signOut across tabs when localStorage token is removed", async () => {
+    const validToken = createMockJwt(3600);
+    localStorage.setItem("token", validToken);
+    localStorage.setItem("user", JSON.stringify({ _id: "user123", name: "Tab User", profileCompleted: true }));
+
+    const getSpy = jest.spyOn(api, "get").mockResolvedValue({ _id: "user123", name: "Tab User", profileCompleted: true });
+
+    act(() => {
+      root.render(
+        <AuthProvider>
+          <AuthConsumer />
+        </AuthProvider>
+      );
+    });
+
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(container.querySelector("#user-state").textContent).toContain("Tab User");
+
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "token", oldValue: validToken, newValue: null }));
+    });
+
+    expect(container.querySelector("#user-state").textContent).toBe("no-user");
+    expect(socketUtils.disconnectSocket).toHaveBeenCalled();
+    getSpy.mockRestore();
+  });
 });

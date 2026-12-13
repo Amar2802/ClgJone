@@ -1,4 +1,5 @@
 import { api } from "@/services/api";
+import * as firebaseConfig from "@/config/firebase";
 
 describe("api service", () => {
   const originalFetch = global.fetch;
@@ -6,6 +7,7 @@ describe("api service", () => {
   beforeEach(() => {
     localStorage.clear();
     jest.clearAllMocks();
+    firebaseConfig.auth = null;
   });
 
   afterEach(() => {
@@ -100,6 +102,113 @@ describe("api service", () => {
 
     expect(unauthorizedHandler).not.toHaveBeenCalled();
 
+    window.removeEventListener("auth:unauthorized", unauthorizedHandler);
+  });
+
+  it("should NOT dispatch 'auth:unauthorized' on 403 forbidden errors", async () => {
+    localStorage.setItem("token", "valid_token");
+
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: async () => ({ message: "Forbidden" }),
+    });
+
+    const unauthorizedHandler = jest.fn();
+    window.addEventListener("auth:unauthorized", unauthorizedHandler);
+
+    await expect(api.get("/api/communities/1/messages")).rejects.toThrow("Forbidden");
+
+    expect(unauthorizedHandler).not.toHaveBeenCalled();
+    window.removeEventListener("auth:unauthorized", unauthorizedHandler);
+  });
+
+  it("should force-refresh token once across concurrent 401s and retry each request", async () => {
+    let currentToken = "expired_token_1";
+    const getIdToken = jest.fn(async (force) => {
+      if (force) {
+        currentToken = "fresh_token_2";
+      }
+      return currentToken;
+    });
+    firebaseConfig.auth = { currentUser: { getIdToken } };
+
+    global.fetch = jest.fn(async (_url, options) => {
+      const authHeader = options.headers.get("Authorization");
+      if (authHeader === "Bearer fresh_token_2") {
+        return { ok: true, json: async () => ({ ok: true }) };
+      }
+      return {
+        ok: false,
+        status: 401,
+        json: async () => ({ message: "Token expired" }),
+      };
+    });
+
+    const unauthorizedHandler = jest.fn();
+    window.addEventListener("auth:unauthorized", unauthorizedHandler);
+
+    const [r1, r2] = await Promise.all([api.get("/api/users/me"), api.get("/api/events")]);
+
+    expect(r1).toEqual({ ok: true });
+    expect(r2).toEqual({ ok: true });
+    // Single-flight: only 1 forced refresh despite 2 concurrent 401s
+    expect(getIdToken.mock.calls.filter(([force]) => force === true)).toHaveLength(1);
+    expect(localStorage.getItem("token")).toBe("fresh_token_2");
+    expect(unauthorizedHandler).not.toHaveBeenCalled();
+
+    window.removeEventListener("auth:unauthorized", unauthorizedHandler);
+  });
+
+  it("should NOT dispatch 'auth:unauthorized' when forced refresh fails due to network error", async () => {
+    const getIdToken = jest.fn(async (force) => {
+      if (force) {
+        const err = new Error("Network error");
+        err.code = "auth/network-request-failed";
+        throw err;
+      }
+      return "stale_token";
+    });
+    firebaseConfig.auth = { currentUser: { getIdToken } };
+
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: async () => ({ message: "Token expired" }),
+    });
+
+    const unauthorizedHandler = jest.fn();
+    window.addEventListener("auth:unauthorized", unauthorizedHandler);
+
+    await expect(api.get("/api/users/me")).rejects.toThrow("Token expired");
+
+    expect(unauthorizedHandler).not.toHaveBeenCalled();
+    window.removeEventListener("auth:unauthorized", unauthorizedHandler);
+  });
+
+  it("should dispatch 'auth:unauthorized' when forced refresh fails with permanent auth error", async () => {
+    const getIdToken = jest.fn(async (force) => {
+      if (force) {
+        const err = new Error("User token expired");
+        err.code = "auth/user-token-expired";
+        throw err;
+      }
+      return "stale_token";
+    });
+    firebaseConfig.auth = { currentUser: { getIdToken } };
+
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: async () => ({ message: "Token revoked" }),
+    });
+
+    const unauthorizedHandler = jest.fn();
+    window.addEventListener("auth:unauthorized", unauthorizedHandler);
+
+    await expect(api.get("/api/users/me")).rejects.toThrow("Token revoked");
+
+    expect(unauthorizedHandler).toHaveBeenCalledTimes(1);
     window.removeEventListener("auth:unauthorized", unauthorizedHandler);
   });
 });

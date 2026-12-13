@@ -30,15 +30,16 @@ let auth = null;
 let db = null;
 let storage = null;
 let googleProvider = null;
+let persistenceReady = Promise.resolve();
 
 if (isFirebaseConfigured) {
   app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
   auth = getAuth(app);
-  setPersistence(auth, browserLocalPersistence).catch(() => {});
+  persistenceReady = setPersistence(auth, browserLocalPersistence).catch(() => {});
   db = getFirestore(app);
   storage = getStorage(app);
   googleProvider = new GoogleAuthProvider();
   googleProvider.setCustomParameters({ prompt: "select_account" });
 }
 
-export { app, auth, db, storage, googleProvider };
+export { app, auth, db, storage, googleProvider, persistenceReady };

@@ -3,6 +3,7 @@ import {
   docToObj,
   batchGetUsersMap,
   buildPersonalChatId,
+  isSafeMediaUrl,
 } from "../utils/firestoreHelpers.js";
 import logger from "../utils/logger.js";
 
@@ -17,6 +18,7 @@ export const buildMediaPayload = (payload = {}) => {
   if (!payload || typeof payload !== "object") return undefined;
   if (!payload.url && !payload.imageUrl && !payload.data) return undefined;
   const url = payload.url || payload.imageUrl || payload.data;
+  if (!isSafeMediaUrl(url)) return undefined;
   const mimeType = payload.mimeType || payload.type || "";
   const kind =
     payload.kind ||

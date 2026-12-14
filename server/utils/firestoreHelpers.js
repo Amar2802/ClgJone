@@ -47,6 +47,36 @@ export const sanitizeUser = (user) => {
   };
 };
 
+export const isSafeMediaUrl = (value) => {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (/^https?:\/\//i.test(trimmed)) return true;
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(trimmed)) return true;
+  return false;
+};
+
+export const sanitizePublicUser = (user) => {
+  const base = sanitizeUser(user);
+  if (!base) return null;
+  const {
+    collegeEmail,
+    collegeIdNumber,
+    verificationDocuments,
+    verificationNotes,
+    savedProfiles,
+    blockedUsers,
+    ...rest
+  } = base;
+  const privacy = rest.privacySettings || {};
+  return {
+    ...rest,
+    email: privacy.showEmail ? rest.email || "" : "",
+    phone: privacy.showPhone ? rest.phone || "" : "",
+    socialLinks: privacy.showSocials ? rest.socialLinks || {} : {},
+  };
+};
+
 export const pickPublicUserSummary = (user) => {
   if (!user) return null;
   const uid = user.uid || user._id || user.id;

@@ -1,5 +1,5 @@
 import { getFirestoreDb, FieldValue } from "../config/firebaseAdmin.js";
-import { docToObj, sanitizeUser, batchGetUsersMap } from "../utils/firestoreHelpers.js";
+import { docToObj, sanitizeUser, sanitizePublicUser, batchGetUsersMap } from "../utils/firestoreHelpers.js";
 import { calculateCompletion } from "./profileController.js";
 import logger from "../utils/logger.js";
 
@@ -27,8 +27,9 @@ export const getUsers = async (req, res, next) => {
 
     const users = snap.docs
       .filter((doc) => doc.id !== req.user.uid)
-      .map((doc) => sanitizeUser(docToObj(doc)))
-      .filter((u) => u.privacySettings?.publicProfileVisibility !== false);
+      .map((doc) => docToObj(doc))
+      .filter((u) => u.privacySettings?.publicProfileVisibility !== false)
+      .map(sanitizePublicUser);
 
     res.json(users);
   } catch (error) {
@@ -48,7 +49,9 @@ export const searchUsers = async (req, res, next) => {
 
     const matches = snap.docs
       .filter((doc) => doc.id !== req.user.uid)
-      .map((doc) => sanitizeUser(docToObj(doc)))
+      .map((doc) => docToObj(doc))
+      .filter((u) => u.privacySettings?.publicProfileVisibility !== false)
+      .map(sanitizePublicUser)
       .filter((u) => {
         const name = (u.name || "").toLowerCase();
         const college = (u.profile?.college || "").toLowerCase();
@@ -77,7 +80,9 @@ export const getStudyBuddies = async (req, res, next) => {
 
     const users = snap.docs
       .filter((doc) => doc.id !== req.user.uid)
-      .map((doc) => sanitizeUser(docToObj(doc)))
+      .map((doc) => docToObj(doc))
+      .filter((u) => u.privacySettings?.publicProfileVisibility !== false)
+      .map(sanitizePublicUser)
       .filter((u) => (u.profile?.college || "").trim().toLowerCase() === target);
 
     res.json(users);
@@ -101,7 +106,13 @@ export const getUserById = async (req, res, next) => {
       throw new Error("User not found");
     }
 
-    res.json(sanitizeUser(docToObj(doc)));
+    const targetUser = docToObj(doc);
+    if (userId !== req.user.uid && targetUser.privacySettings?.publicProfileVisibility === false) {
+      res.status(403);
+      throw new Error("This profile is private");
+    }
+
+    res.json(userId === req.user.uid ? sanitizeUser(targetUser) : sanitizePublicUser(targetUser));
   } catch (error) {
     next(error);
   }

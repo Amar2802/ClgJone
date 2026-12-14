@@ -61,11 +61,11 @@ async function getAuthToken() {
   return localStorage.getItem("token");
 }
 
-function dispatchUnauthorized(path, status, alreadyRetried = false) {
+function dispatchUnauthorized(path, status) {
   if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
     window.dispatchEvent(
       new CustomEvent("auth:unauthorized", {
-        detail: { path, status, alreadyRetried },
+        detail: { path, status },
       })
     );
   }
@@ -121,12 +121,12 @@ async function request(path, options = {}) {
           }
         } catch (refreshErr) {
           if (isPermanentAuthError(refreshErr)) {
-            dispatchUnauthorized(path, response.status, true);
+            dispatchUnauthorized(path, response.status);
           }
           throw error;
         }
       }
-      dispatchUnauthorized(path, response.status, _retried);
+      dispatchUnauthorized(path, response.status);
     }
 
     throw error;

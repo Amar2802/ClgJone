@@ -1,5 +1,4 @@
 import { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from "react";
-import { QueryClientContext } from "@tanstack/react-query";
 import {
   onAuthStateChanged,
   onIdTokenChanged,
@@ -25,7 +24,6 @@ export const useAuth = () => useContext(AuthContext);
 
 export const AuthProvider = ({ children }) => {
   const syncSeqRef = useRef(0);
-  const queryClient = useContext(QueryClientContext);
 
   const [user, setUser] = useState(() => {
     try {
@@ -64,9 +62,8 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     setUser(null);
-    queryClient?.clear();
     disconnectSocket();
-  }, [queryClient]);
+  }, []);
 
   const restoreCachedUser = useCallback(() => {
     const cached = localStorage.getItem("user");
@@ -228,8 +225,8 @@ export const AuthProvider = ({ children }) => {
       fetchCurrentUser();
     }
 
-    const handleUnauthorized = async (event) => {
-      if (!event?.detail?.alreadyRetried && auth?.currentUser) {
+    const handleUnauthorized = async () => {
+      if (auth?.currentUser) {
         try {
           const refreshed = await refreshAuthToken();
           if (refreshed) {

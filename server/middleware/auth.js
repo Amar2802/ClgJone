@@ -4,7 +4,7 @@ import logger from "../utils/logger.js";
 
 export const verifyFirebaseToken = async (token) => {
   const adminAuth = getAdminAuth();
-  return await adminAuth.verifyIdToken(token);
+  return await adminAuth.verifyIdToken(token, true);
 };
 
 export const protect = async (req, res, next) => {
@@ -25,8 +25,13 @@ export const protect = async (req, res, next) => {
     decoded = await verifyFirebaseToken(token);
   } catch (error) {
     logger.error(`Firebase token verification failed: ${error.message}`);
+    const authErr = new Error("Not authorized, token verification failed");
+    if (error?.code === "auth/id-token-expired") authErr.code = "TOKEN_EXPIRED";
+    else if (error?.code === "auth/id-token-revoked") authErr.code = "TOKEN_REVOKED";
+    else if (error?.code === "auth/user-disabled") authErr.code = "ACCOUNT_DISABLED";
+    else authErr.code = "INVALID_TOKEN";
     res.status(401);
-    return next(new Error("Not authorized, token verification failed"));
+    return next(authErr);
   }
 
   try {

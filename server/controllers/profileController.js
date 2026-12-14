@@ -1,5 +1,5 @@
 import { getFirestoreDb, getAdminAuth, FieldValue } from "../config/firebaseAdmin.js";
-import { docToObj, sanitizeUser } from "../utils/firestoreHelpers.js";
+import { docToObj, sanitizeUser, isSafeMediaUrl } from "../utils/firestoreHelpers.js";
 import logger from "../utils/logger.js";
 
 export const calculateCompletion = (user) => {
@@ -477,9 +477,9 @@ export const uploadImage = async (req, res, next) => {
       res.status(400);
       throw new Error("Invalid image type. Must be 'profile' or 'cover'");
     }
-    if (!imageUrl || typeof imageUrl !== "string" || !imageUrl.trim()) {
+    if (!imageUrl || typeof imageUrl !== "string" || !isSafeMediaUrl(imageUrl)) {
       res.status(400);
-      throw new Error("imageUrl is required");
+      throw new Error("A valid http(s) or image data URL is required");
     }
 
     const db = getFirestoreDb();

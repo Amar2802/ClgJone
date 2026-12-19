@@ -49,6 +49,12 @@ service cloud.firestore {
         allow create: if isSignedIn()
                       && (request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants)
                       && (request.resource.data.senderId == request.auth.uid);
+        allow update: if isSignedIn()
+                      && (request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants)
+                      && (
+                        resource.data.senderId == request.auth.uid ||
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions', 'isPinned', 'isRead', 'readAt'])
+                      );
       }
     }
 
@@ -131,6 +137,44 @@ service cloud.firestore {
 
     match /reports/{reportId} {
       allow create: if isSignedIn() && request.resource.data.reporterId == request.auth.uid;
+    }
+
+    // 10. Flux AI Conversations, Messages, Documents & Usage (strictly owner-only)
+    match /ai_conversations/{convId} {
+      allow read, update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+    }
+
+    match /ai_messages/{msgId} {
+      allow read, update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+    }
+
+    match /ai_documents/{docId} {
+      allow read, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+    }
+
+    match /ai_document_chunks/{chunkId} {
+      allow read, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+    }
+
+    match /ai_usage/{usageId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // 11. Per-user Conversation Preferences
+    match /conversation_preferences/{prefId} {
+      allow read, update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+    }
+
+    // 12. Community Polls
+    match /community_polls/{pollId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.creatorId == request.auth.uid;
+      allow update: if isSignedIn();
     }
   }
 }

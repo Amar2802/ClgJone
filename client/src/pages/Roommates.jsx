@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getConnectionStatus } from "@/utils/helpers";
+import { calculateCompatibility } from "@/utils/compatibility";
 import ConnectionActions from "@/components/ConnectionActions";
 import { CollegeSearch, collegeMatches } from "@/components/CollegeSearch";
 
@@ -48,51 +49,7 @@ const cleanlinessOptions = ["All", "Clean & Tidy", "Moderate", "Relaxed"];
 
 const calcCompatibility = (me, other) => {
   if (!me) return 70;
-  let points = 0;
-  let totalPoints = 0;
-
-  // Key roommate metrics
-  const criteria = [
-    { key: "sleepSchedule", weight: 2 },
-    { key: "cleanlinessLevel", weight: 2 },
-    { key: "studyHabits", weight: 1.5 },
-    { key: "smokingPreference", weight: 2 },
-    { key: "drinkingPreference", weight: 1 },
-    { key: "guestPolicy", weight: 1.5 },
-    { key: "petsPreference", weight: 1 },
-    { key: "budgetRange", weight: 2 },
-  ];
-
-  for (const item of criteria) {
-    totalPoints += item.weight;
-    const myVal = (me.preferences?.[item.key] || me.profile?.[item.key] || "").toString().toLowerCase();
-    const otherVal = (other.preferences?.[item.key] || other.profile?.[item.key] || "").toString().toLowerCase();
-
-    if (myVal && otherVal) {
-      if (myVal === otherVal) {
-        points += item.weight;
-      } else if (
-        (myVal.includes("moderate") && otherVal.includes("clean")) ||
-        (myVal.includes("flexible") || otherVal.includes("flexible"))
-      ) {
-        points += item.weight * 0.6;
-      }
-    } else {
-      points += item.weight * 0.5; // neutral baseline if unstated
-    }
-  }
-
-  // College affinity bonus
-  totalPoints += 2;
-  const myCollege = (me.profile?.college || me.college || "").toLowerCase();
-  const otherCollege = (other.profile?.college || other.college || "").toLowerCase();
-  if (myCollege && otherCollege && myCollege === otherCollege) {
-    points += 2;
-  } else {
-    points += 1;
-  }
-
-  return Math.min(99, Math.max(55, Math.round((points / totalPoints) * 100)));
+  return calculateCompatibility(me, other).score;
 };
 
 const INDIAN_STATES = ["Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chandigarh",

@@ -235,6 +235,14 @@ export const sendMessage = async (req, res, next) => {
     }
     const receiverUser = docToObj(receiverDoc);
 
+    // Enforce block relationships on the server
+    const myBlocked = Array.isArray(req.user.blockedUsers) ? req.user.blockedUsers : [];
+    const theirBlocked = Array.isArray(receiverUser.blockedUsers) ? receiverUser.blockedUsers : [];
+    if (myBlocked.includes(receiverId) || theirBlocked.includes(senderId)) {
+      res.status(403);
+      throw new Error("Messaging is blocked between these users");
+    }
+
     const chatId = buildPersonalChatId(senderId, receiverId);
     const now = FieldValue.serverTimestamp();
 
@@ -561,6 +569,261 @@ export const getMediaForPeer = async (req, res, next) => {
     res.json(mediaMessages);
   } catch (error) {
     logger.error("getMediaForPeer error", { error: error.message });
+    next(error);
+  }
+};
+
+// -------------------------------------------------- Enhanced Message Interactions ---
+
+const canAccessMessage = async (db, msg, uid) => {
+  if (!msg) return false;
+  if (msg.chatType === "personal") {
+    return (Array.isArray(msg.participants) && msg.participants.includes(uid)) || msg.sender === uid || msg.receiver === uid;
+  }
+  if (msg.chatType === "community" && msg.roomId) {
+    if (msg.roomId === "global") return true;
+    const commDoc = await db.collection("communities").doc(String(msg.roomId)).get();
+    if (!commDoc.exists) return true;
+    const members = commDoc.data()?.members || [];
+    return members.includes(uid) || commDoc.data()?.creator === uid;
+  }
+  return false;
+};
+
+export const reactToMessage = async (req, res, next) => {
+  try {
+    const { messageId } = req.params;
+    const { emoji } = req.body || {};
+    const uid = req.user.uid;
+    if (!emoji || typeof emoji !== "string" || emoji.length > 16) {
+      res.status(400);
+      throw new Error("Valid emoji is required");
+    }
+
+    const db = getFirestoreDb();
+    const msgRef = db.collection("messages").doc(messageId);
+    const snap = await msgRef.get();
+    if (!snap.exists) {
+      res.status(404);
+      throw new Error("Message not found");
+    }
+
+    const msg = docToObj(snap);
+    if (!(await canAccessMessage(db, msg, uid))) {
+      res.status(403);
+      throw new Error("Not authorized to react to this message");
+    }
+
+    const reactions = { ...(msg.reactions || {}) };
+    const currentList = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : [];
+    const idx = currentList.indexOf(uid);
+    if (idx >= 0) {
+      currentList.splice(idx, 1);
+    } else {
+      currentList.push(uid);
+    }
+    if (currentList.length === 0) {
+      delete reactions[emoji];
+    } else {
+      reactions[emoji] = currentList;
+    }
+
+    await msgRef.update({ reactions, updatedAt: FieldValue.serverTimestamp() });
+    const io = req.app.get("io");
+    if (io) {
+      const payload = { messageId, reactions, chatId: msg.chatId, roomId: msg.roomId };
+      if (msg.chatType === "personal") {
+        io.to(String(msg.sender)).emit("message_reaction", payload);
+        io.to(String(msg.receiver)).emit("message_reaction", payload);
+      } else if (msg.roomId) {
+        io.to(`community:${msg.roomId}`).emit("message_reaction", payload);
+      }
+    }
+    res.json({ messageId, reactions });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const editMessageById = async (req, res, next) => {
+  try {
+    const { messageId } = req.params;
+    const content = typeof req.body?.content === "string" ? req.body.content.trim() : "";
+    const uid = req.user.uid;
+    if (!content) {
+      res.status(400);
+      throw new Error("Updated message content is required");
+    }
+
+    const db = getFirestoreDb();
+    const msgRef = db.collection("messages").doc(messageId);
+    const snap = await msgRef.get();
+    if (!snap.exists) {
+      res.status(404);
+      throw new Error("Message not found");
+    }
+    const msg = docToObj(snap);
+    if (msg.sender !== uid) {
+      res.status(403);
+      throw new Error("You can only edit your own messages");
+    }
+    if (msg.isDeleted) {
+      res.status(400);
+      throw new Error("Deleted messages cannot be edited");
+    }
+
+    await msgRef.update({
+      content,
+      isEdited: true,
+      editedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    const updated = docToObj(await msgRef.get());
+    const io = req.app.get("io");
+    if (io) {
+      if (msg.chatType === "personal") {
+        io.to(String(msg.sender)).emit("message_updated", updated);
+        io.to(String(msg.receiver)).emit("message_updated", updated);
+      } else if (msg.roomId) {
+        io.to(`community:${msg.roomId}`).emit("message_updated", updated);
+      }
+    }
+    res.json(updated);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteMessageById = async (req, res, next) => {
+  try {
+    const { messageId } = req.params;
+    const mode = req.query.mode === "everyone" ? "everyone" : "me";
+    const uid = req.user.uid;
+
+    const db = getFirestoreDb();
+    const msgRef = db.collection("messages").doc(messageId);
+    const snap = await msgRef.get();
+    if (!snap.exists) {
+      res.status(404);
+      throw new Error("Message not found");
+    }
+    const msg = docToObj(snap);
+    if (!(await canAccessMessage(db, msg, uid))) {
+      res.status(403);
+      throw new Error("Not authorized");
+    }
+
+    if (mode === "everyone") {
+      if (msg.sender !== uid) {
+        res.status(403);
+        throw new Error("Only the sender can delete for everyone");
+      }
+      await msgRef.update({
+        content: "This message was deleted",
+        isDeleted: true,
+        media: null,
+        imageUrl: "",
+        deletedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    } else {
+      await msgRef.update({
+        deletedFor: FieldValue.arrayUnion(uid),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+
+    const updated = docToObj(await msgRef.get());
+    if (mode === "everyone") {
+      const io = req.app.get("io");
+      if (io) {
+        if (msg.chatType === "personal") {
+          io.to(String(msg.sender)).emit("message_updated", updated);
+          io.to(String(msg.receiver)).emit("message_updated", updated);
+        } else if (msg.roomId) {
+          io.to(`community:${msg.roomId}`).emit("message_updated", updated);
+        }
+      }
+    }
+    res.json({ deleted: true, mode, message: updated });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const togglePinMessage = async (req, res, next) => {
+  try {
+    const { messageId } = req.params;
+    const uid = req.user.uid;
+    const db = getFirestoreDb();
+    const msgRef = db.collection("messages").doc(messageId);
+    const snap = await msgRef.get();
+    if (!snap.exists) {
+      res.status(404);
+      throw new Error("Message not found");
+    }
+    const msg = docToObj(snap);
+    if (!(await canAccessMessage(db, msg, uid))) {
+      res.status(403);
+      throw new Error("Not authorized");
+    }
+    const isPinned = !Boolean(msg.isPinned);
+    await msgRef.update({
+      isPinned,
+      pinnedBy: isPinned ? uid : null,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    res.json({ messageId, isPinned });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getConversationPreferences = async (req, res, next) => {
+  try {
+    const db = getFirestoreDb();
+    const snap = await db.collection("conversation_preferences").where("userId", "==", req.user.uid).get();
+    const prefs = {};
+    snap.docs.forEach((d) => {
+      const data = docToObj(d);
+      if (data.chatKey) prefs[data.chatKey] = data;
+    });
+    res.json({ preferences: prefs });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateConversationPreference = async (req, res, next) => {
+  try {
+    const { chatKey } = req.params;
+    const uid = req.user.uid;
+    if (!chatKey || !chatKey.trim()) {
+      res.status(400);
+      throw new Error("chatKey is required");
+    }
+    const allowed = {};
+    if (typeof req.body?.pinned === "boolean") allowed.pinned = req.body.pinned;
+    if (typeof req.body?.archived === "boolean") allowed.archived = req.body.archived;
+    if (typeof req.body?.muted === "boolean") allowed.muted = req.body.muted;
+    if (typeof req.body?.markedUnread === "boolean") allowed.markedUnread = req.body.markedUnread;
+    if (req.body?.clearNow === true) allowed.clearedAt = new Date().toISOString();
+
+    const db = getFirestoreDb();
+    const docId = `${uid}_${chatKey}`;
+    const ref = db.collection("conversation_preferences").doc(docId);
+    await ref.set(
+      {
+        userId: uid,
+        chatKey,
+        ...allowed,
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+    const snap = await ref.get();
+    res.json({ preference: docToObj(snap) });
+  } catch (error) {
     next(error);
   }
 };

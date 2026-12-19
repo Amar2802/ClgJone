@@ -12,6 +12,10 @@ import {
   rejectJoinRequest,
   getCommunityMessages,
   sendCommunityMessageFromCommunityRoute,
+  pinCommunityAnnouncement,
+  getCommunityPolls,
+  createCommunityPoll,
+  voteCommunityPoll,
 } from "../controllers/communityController.js";
 
 const router = express.Router();
@@ -32,8 +36,12 @@ router.post("/:id/leave", leaveCommunity);
 router.post("/:id/requests/:userId/approve", approveJoinRequest);
 router.post("/:id/requests/:userId/reject", rejectJoinRequest);
 
-// Community Messages routes
+// Community Messages, Announcements & Polls routes
 router.get("/:id/messages", getCommunityMessages);
 router.post("/:id/messages", sendCommunityMessageFromCommunityRoute);
+router.put("/:id/announcement", pinCommunityAnnouncement);
+router.get("/:id/polls", getCommunityPolls);
+router.post("/:id/polls", createCommunityPoll);
+router.post("/:id/polls/:pollId/vote", voteCommunityPoll);
 
 export default router;

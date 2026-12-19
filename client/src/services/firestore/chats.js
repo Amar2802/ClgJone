@@ -21,6 +21,9 @@ import { db } from "@/config/firebase";
  */
 export const getMessageType = (media) => {
   if (!media?.url) return "text";
+  if (media.kind && ["image", "video", "audio", "pdf", "file"].includes(media.kind)) {
+    return media.kind;
+  }
   if (
     media.kind === "pdf" ||
     media.mimeType === "application/pdf" ||
@@ -28,7 +31,10 @@ export const getMessageType = (media) => {
   ) {
     return "pdf";
   }
-  return "image";
+  if (media.mimeType?.startsWith("video/")) return "video";
+  if (media.mimeType?.startsWith("audio/")) return "audio";
+  if (media.mimeType?.startsWith("image/")) return "image";
+  return "file";
 };
 
 /** Message fields for an attachment - same shape the mobile app writes. */
@@ -41,12 +47,24 @@ const buildMediaFields = (media) => {
     type,
     imageUrl: type === "image" ? media.url : null,
     fileUrl: media.url,
-    fileName: media.name || (type === "pdf" ? "document.pdf" : "image.jpg"),
+    fileName: media.name || (type === "pdf" ? "document.pdf" : `attachment.${type}`),
+    ...(media.duration ? { duration: media.duration } : {}),
   };
 };
 
 const getPreviewText = (content, type) =>
-  content || (type === "pdf" ? "📄 PDF" : type === "image" ? "📷 Image" : "");
+  content ||
+  (type === "pdf"
+    ? "📄 PDF"
+    : type === "image"
+    ? "📷 Image"
+    : type === "video"
+    ? "🎥 Video"
+    : type === "audio"
+    ? "🎤 Voice message"
+    : type === "file"
+    ? "📎 Attachment"
+    : "");
 
 /**
  * Deterministically find or create a 1:1 chat between two user UIDs
@@ -149,8 +167,14 @@ export const mapFirestoreMessageToApp = (data, id) => {
     createdAt: createdAt.toISOString ? createdAt.toISOString() : new Date().toISOString(),
     timestamp: createdAt,
     isRead: Boolean(data.isRead),
+    isDelivered: Boolean(data.isDelivered || data.deliveredAt || data.isRead),
     isDeleted: Boolean(data.isDeleted),
+    deletedFor: Array.isArray(data.deletedFor) ? data.deletedFor : [],
     isEdited: Boolean(data.isEdited),
+    isPinned: Boolean(data.isPinned),
+    reactions: data.reactions && typeof data.reactions === "object" ? data.reactions : {},
+    replyTo: data.replyTo || null,
+    duration: data.duration || null,
     clientTempId: data.clientTempId || null,
     type: data.type || "text",
     imageUrl: data.imageUrl || data.fileUrl || "",
@@ -158,7 +182,18 @@ export const mapFirestoreMessageToApp = (data, id) => {
       ? {
           url: data.fileUrl || data.imageUrl,
           name: data.fileName || "attachment",
-          mimeType: data.type === "image" ? "image/jpeg" : (data.type === "pdf" ? "application/pdf" : ""),
+          kind: data.type || "file",
+          duration: data.duration || null,
+          mimeType:
+            data.type === "image"
+              ? "image/jpeg"
+              : data.type === "pdf"
+              ? "application/pdf"
+              : data.type === "audio"
+              ? "audio/webm"
+              : data.type === "video"
+              ? "video/mp4"
+              : "",
         }
       : undefined,
   };
@@ -198,6 +233,7 @@ export const sendPersonalChatMessage = async ({
   receiverId,
   content,
   media,
+  replyTo,
   clientTempId,
 }) => {
   if (!chatId || !senderId) throw new Error("chatId and senderId are required to send message");
@@ -213,6 +249,7 @@ export const sendPersonalChatMessage = async ({
     timestamp: serverTimestamp(),
     isRead: false,
     ...buildMediaFields(media),
+    ...(replyTo ? { replyTo } : {}),
     isEdited: false,
     isDeleted: false,
   };
@@ -301,6 +338,7 @@ export const sendCommunityChatMessage = async ({
   senderAvatarUrl,
   content,
   media,
+  replyTo,
   clientTempId,
 }) => {
   const normRoom = roomId || "global";
@@ -328,6 +366,7 @@ export const sendCommunityChatMessage = async ({
     timestamp: serverTimestamp(),
     isRead: true,
     ...buildMediaFields(media),
+    ...(replyTo ? { replyTo } : {}),
   };
 
   const docRef = await addDoc(messagesCol, messageData);

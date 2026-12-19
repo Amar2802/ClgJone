@@ -515,3 +515,136 @@ export const sendCommunityMessageFromCommunityRoute = async (req, res, next) => 
     next(error);
   }
 };
+
+export const pinCommunityAnnouncement = async (req, res, next) => {
+  try {
+    const db = getFirestoreDb();
+    const { commRef, comm } = await loadCommunityForCreator(req, res, db);
+    const announcement = typeof req.body?.announcement === "string" ? req.body.announcement.trim().slice(0, 600) : "";
+    await commRef.update({
+      pinnedAnnouncement: announcement || null,
+      announcementUpdatedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    const io = req.app.get("io");
+    if (io) {
+      io.to(`community:${comm._id}`).emit("community_announcement", {
+        communityId: comm._id,
+        pinnedAnnouncement: announcement || null,
+      });
+    }
+    res.json({ communityId: comm._id, pinnedAnnouncement: announcement || null });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getCommunityPolls = async (req, res, next) => {
+  try {
+    const db = getFirestoreDb();
+    const commDoc = await db.collection("communities").doc(req.params.id).get();
+    if (!commDoc.exists) {
+      res.status(404);
+      throw new Error("Community not found");
+    }
+    const comm = docToObj(commDoc);
+    if (!asList(comm.members).includes(req.user.uid) && comm.creator !== req.user.uid) {
+      res.status(403);
+      throw new Error("Join this community to view polls");
+    }
+    const snap = await db.collection("community_polls").where("communityId", "==", req.params.id).get();
+    const polls = snap.docs.map(docToObj).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    res.json({ polls });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createCommunityPoll = async (req, res, next) => {
+  try {
+    const db = getFirestoreDb();
+    const commDoc = await db.collection("communities").doc(req.params.id).get();
+    if (!commDoc.exists) {
+      res.status(404);
+      throw new Error("Community not found");
+    }
+    const comm = docToObj(commDoc);
+    if (!asList(comm.members).includes(req.user.uid) && comm.creator !== req.user.uid) {
+      res.status(403);
+      throw new Error("Join this community to create a poll");
+    }
+    const question = typeof req.body?.question === "string" ? req.body.question.trim() : "";
+    const rawOptions = Array.isArray(req.body?.options) ? req.body.options : [];
+    const options = rawOptions
+      .map((o) => (typeof o === "string" ? o.trim() : ""))
+      .filter(Boolean)
+      .slice(0, 6)
+      .map((text, idx) => ({ id: `opt_${idx + 1}`, text, votes: [] }));
+
+    if (!question || options.length < 2) {
+      res.status(400);
+      throw new Error("Poll requires a question and at least 2 options");
+    }
+
+    const now = FieldValue.serverTimestamp();
+    const ref = await db.collection("community_polls").add({
+      communityId: req.params.id,
+      creatorId: req.user.uid,
+      creatorName: req.user.name || "Student",
+      question: question.slice(0, 240),
+      options,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const poll = docToObj(await ref.get());
+    const io = req.app.get("io");
+    if (io) {
+      io.to(`community:${req.params.id}`).emit("community_poll", poll);
+    }
+    res.status(201).json({ poll });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const voteCommunityPoll = async (req, res, next) => {
+  try {
+    const { id, pollId } = req.params;
+    const { optionId } = req.body || {};
+    const uid = req.user.uid;
+    const db = getFirestoreDb();
+    const commDoc = await db.collection("communities").doc(id).get();
+    if (!commDoc.exists) {
+      res.status(404);
+      throw new Error("Community not found");
+    }
+    const comm = docToObj(commDoc);
+    if (!asList(comm.members).includes(uid) && comm.creator !== uid) {
+      res.status(403);
+      throw new Error("Join this community to vote");
+    }
+
+    const pollRef = db.collection("community_polls").doc(pollId);
+    const pollSnap = await pollRef.get();
+    if (!pollSnap.exists || pollSnap.data()?.communityId !== id) {
+      res.status(404);
+      throw new Error("Poll not found");
+    }
+    const poll = docToObj(pollSnap);
+    const nextOptions = (poll.options || []).map((opt) => {
+      const votes = Array.isArray(opt.votes) ? opt.votes.filter((v) => v !== uid) : [];
+      if (opt.id === optionId) votes.push(uid);
+      return { ...opt, votes };
+    });
+
+    await pollRef.update({ options: nextOptions, updatedAt: FieldValue.serverTimestamp() });
+    const updated = docToObj(await pollRef.get());
+    const io = req.app.get("io");
+    if (io) {
+      io.to(`community:${id}`).emit("community_poll", updated);
+    }
+    res.json({ poll: updated });
+  } catch (error) {
+    next(error);
+  }
+};

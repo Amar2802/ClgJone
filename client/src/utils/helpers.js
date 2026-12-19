@@ -1,5 +1,6 @@
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { calculateCompatibility } from "./compatibility";
 
 export function cn(...inputs) {
   return twMerge(clsx(inputs));
@@ -19,37 +20,7 @@ export function getInitials(name = "") {
 
 export function calcMatch(me, other) {
   if (!me || !other) return 50;
-  let score = 0;
-  let total = 0;
-
-  const fields = [
-    "sleep_schedule",
-    "cleanliness",
-    "study_habits",
-    "smoking_drinking",
-    "budgetRange",
-    "preferredLocation",
-    "guestPolicy",
-    "petsPreference",
-  ];
-
-  for (const field of fields) {
-    if (me[field] && other[field]) {
-      total += 1;
-      if (me[field].toString().toLowerCase() === other[field].toString().toLowerCase()) {
-        score += 1;
-      }
-    }
-  }
-
-  if (me.college && other.college) {
-    total += 2;
-    if (me.college.toLowerCase() === other.college.toLowerCase()) {
-      score += 2;
-    }
-  }
-
-  return total > 0 ? Math.round((score / total) * 100) : 50;
+  return calculateCompatibility(me, other).score;
 }
 
 export function getConnectionStatus(connections = {}, targetId) {

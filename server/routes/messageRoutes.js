@@ -10,6 +10,12 @@ import {
   uploadImage,
   clearChat,
   getMediaForPeer,
+  reactToMessage,
+  editMessageById,
+  deleteMessageById,
+  togglePinMessage,
+  getConversationPreferences,
+  updateConversationPreference,
 } from "../controllers/messageController.js";
 import { protect } from "../middleware/auth.js";
 import validate from "../middleware/validate.js";
@@ -19,6 +25,8 @@ const router = express.Router();
 
 router.use(protect); // All message routes are protected
 
+router.get("/preferences", getConversationPreferences);
+router.put("/preferences/:chatKey", updateConversationPreference);
 router.get("/community", getCommunityChatLogs);
 router.get("/media", getChatMedia);
 router.get("/media/:otherUserId", getMediaForPeer);
@@ -28,6 +36,10 @@ router.post("/community", validate(sendCommunityMessageSchema), sendCommunityMes
 router.put("/read/:senderId", markRead);
 router.put("/community/read", markCommunityRead);
 router.post("/upload", uploadImage);
+router.post("/:messageId/react", reactToMessage);
+router.patch("/:messageId", editMessageById);
+router.patch("/:messageId/pin", togglePinMessage);
+router.delete("/item/:messageId", deleteMessageById);
 router.delete("/:otherUserId", clearChat);
 
 export default router;

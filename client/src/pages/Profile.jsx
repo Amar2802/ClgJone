@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams, useParams } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
 import {
@@ -31,6 +31,10 @@ import {
   Camera,
   Home,
   Users,
+  ExternalLink,
+  Mail,
+  Phone,
+  Globe,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/useToast";
@@ -46,9 +50,16 @@ const calculateCompletion = (u) => {
   if (u.interests?.length) score += 5;
   if (u.hobbies?.length || u.languages?.length) score += 5;
   const prefs = [
-    u.preferences?.budgetRange, u.preferences?.preferredLocation, u.preferences?.moveInDate,
-    u.preferences?.smokingPreference, u.preferences?.drinkingPreference, u.preferences?.cleanlinessLevel,
-    u.preferences?.sleepSchedule, u.preferences?.studyHabits, u.preferences?.guestPolicy, u.preferences?.petsPreference
+    u.preferences?.budgetRange,
+    u.preferences?.preferredLocation,
+    u.preferences?.moveInDate,
+    u.preferences?.smokingPreference,
+    u.preferences?.drinkingPreference,
+    u.preferences?.cleanlinessLevel,
+    u.preferences?.sleepSchedule,
+    u.preferences?.studyHabits,
+    u.preferences?.guestPolicy,
+    u.preferences?.petsPreference,
   ];
   score += Math.round((prefs.filter(Boolean).length / prefs.length) * 30);
   if (u.socialLinks?.linkedin || u.socialLinks?.instagram || u.socialLinks?.portfolio) score += 10;
@@ -56,8 +67,8 @@ const calculateCompletion = (u) => {
   return Math.min(score, 100);
 };
 
-const compressImageFile = (file, { maxWidth, maxHeight, quality }) => {
-  return new Promise((resolve, reject) => {
+const compressImageFile = (file, { maxWidth, maxHeight, quality }) =>
+  new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.readAsDataURL(file);
     reader.onload = (event) => {
@@ -67,7 +78,6 @@ const compressImageFile = (file, { maxWidth, maxHeight, quality }) => {
         const canvas = document.createElement("canvas");
         let width = img.width;
         let height = img.height;
-
         if (width > maxWidth) {
           height = Math.round((height * maxWidth) / width);
           width = maxWidth;
@@ -76,19 +86,21 @@ const compressImageFile = (file, { maxWidth, maxHeight, quality }) => {
           width = Math.round((width * maxHeight) / height);
           height = maxHeight;
         }
-
         canvas.width = width;
         canvas.height = height;
-
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, width, height);
-
+        canvas.getContext("2d").drawImage(img, 0, 0, width, height);
         resolve(canvas.toDataURL("image/jpeg", quality));
       };
       img.onerror = (err) => reject(err);
     };
     reader.onerror = (err) => reject(err);
   });
+
+const normalizeSocialUrl = (url) => {
+  if (!url) return "";
+  const trimmed = String(url).trim();
+  if (!trimmed) return "";
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 };
 
 const Profile = () => {
@@ -97,13 +109,20 @@ const Profile = () => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
-  const viewId = searchParams.get("id");
+  const { id: paramId } = useParams();
+  const viewId = searchParams.get("id") || paramId || null;
 
-  const isOwnProfile = !viewId || viewId === currentUser?._id;
+  const myUid = currentUser?.uid || currentUser?._id || "";
+  const isOwnProfile = !viewId || viewId === myUid;
+
   const [profileUser, setProfileUser] = useState(() => (isOwnProfile ? currentUser : null));
   const [loading, setLoading] = useState(() => (isOwnProfile ? !currentUser : true));
-  const [completion, setCompletion] = useState(() => (isOwnProfile && currentUser ? calculateCompletion(currentUser) : 0));
+  const [completion, setCompletion] = useState(() =>
+    isOwnProfile && currentUser ? calculateCompletion(currentUser) : 0
+  );
   const [showVerifyModal, setShowVerifyModal] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
+  const [coverError, setCoverError] = useState(false);
 
   const [connectionStatus, setConnectionStatus] = useState({ status: "none", connectionId: null });
   const [connLoading, setConnLoading] = useState(false);
@@ -113,7 +132,7 @@ const Profile = () => {
 
   const isSaved = useMemo(() => {
     if (isOwnProfile || !viewId) return false;
-    return savedProfiles.some((p) => (p._id || p) === viewId);
+    return savedProfiles.some((p) => (p._id || p.uid || p) === viewId);
   }, [savedProfiles, isOwnProfile, viewId]);
 
   const coverFileRef = useRef(null);
@@ -121,64 +140,68 @@ const Profile = () => {
   const [bannerUploading, setBannerUploading] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
 
-  const profileLoadedRef = useRef(false);
-  const lastViewIdRef = useRef(viewId);
+  useEffect(() => {
+    setAvatarError(false);
+  }, [profileUser?.profileImage]);
 
-  // Sync if currentUser updates and it's own profile
+  useEffect(() => {
+    setCoverError(false);
+  }, [profileUser?.coverImage]);
+
+  // Keep own profile immediately in sync with AuthContext updates (e.g. after EditProfile)
   useEffect(() => {
     if (isOwnProfile && currentUser) {
-      if (!profileUser || profileUser._id !== currentUser._id) {
-        setProfileUser(currentUser);
-        setCompletion(calculateCompletion(currentUser));
-        setLoading(false);
-      }
+      setProfileUser(currentUser);
+      setCompletion(currentUser.completionPercentage ?? calculateCompletion(currentUser));
+      setLoading(false);
     }
-  }, [isOwnProfile, currentUser, profileUser]);
+  }, [isOwnProfile, currentUser]);
 
+  // Fetch authoritative profile from backend when mounting or switching viewId
   useEffect(() => {
-    if (lastViewIdRef.current !== viewId) {
-      profileLoadedRef.current = false;
-      lastViewIdRef.current = viewId;
-    }
-
-    if (profileLoadedRef.current) return;
-    profileLoadedRef.current = true;
+    if (!myUid) return;
+    let cancelled = false;
 
     const fetchProfile = async () => {
-      if (!profileUser) {
-        setLoading(true);
-      }
+      if (!isOwnProfile) setLoading(true);
       try {
         if (isOwnProfile) {
           const res = await api.get("/api/profile");
-          setProfileUser(res.user);
-          setCompletion(res.completionPercentage);
-          updateUser(res.user);
+          if (cancelled) return;
+          if (res?.user) {
+            setProfileUser(res.user);
+            setCompletion(res.completionPercentage ?? calculateCompletion(res.user));
+            updateUser(res.user);
+          }
         } else {
           const [userRes, connData] = await Promise.all([
             api.get(`/api/users/${viewId}`),
-            getConnectionStatusForUI(currentUser?.uid || currentUser?._id, viewId).catch(() => ({ status: "none", connectionId: null })),
+            getConnectionStatusForUI(myUid, viewId).catch(() => ({ status: "none", connectionId: null })),
           ]);
+          if (cancelled) return;
           setProfileUser(userRes);
           setConnectionStatus(connData || { status: "none", connectionId: null });
           setCompletion(calculateCompletion(userRes));
         }
       } catch (err) {
-        console.error("Failed to load profile:", err);
+        if (cancelled) return;
+        setProfileUser(null);
         toast({
           title: "Error loading profile",
           description: err.message || "Failed to fetch student profile",
           variant: "destructive",
         });
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
-    if (currentUser) {
-      fetchProfile();
-    }
-  }, [viewId, currentUser, isOwnProfile, toast, updateUser, profileUser]);
+    fetchProfile();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewId, myUid, isOwnProfile]);
 
   const handleSendConnection = async () => {
     if (!viewId || connLoading) return;
@@ -186,8 +209,11 @@ const Profile = () => {
     try {
       setConnLoading(true);
       setConnectionStatus({ status: "pending_sent", connectionId: null });
-      const res = await sendConnectionRequest(currentUser?.uid || currentUser?._id, viewId);
-      setConnectionStatus({ status: res.status === "accepted" ? "accepted" : "pending_sent", connectionId: res.id });
+      const res = await sendConnectionRequest(myUid, viewId);
+      setConnectionStatus({
+        status: res.status === "accepted" ? "accepted" : "pending_sent",
+        connectionId: res.id,
+      });
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections });
       toast({ title: "Connection Request Sent", description: "Request is now pending." });
     } catch (err) {
@@ -205,12 +231,10 @@ const Profile = () => {
       setConnLoading(true);
       setConnectionStatus((prev) => ({ ...prev, status }));
       await (status === "accepted"
-        ? acceptConnectionRequest(connectionStatus.connectionId, currentUser?.uid || currentUser?._id)
-        : rejectConnectionRequest(connectionStatus.connectionId, currentUser?.uid || currentUser?._id));
+        ? acceptConnectionRequest(connectionStatus.connectionId, myUid)
+        : rejectConnectionRequest(connectionStatus.connectionId, myUid));
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections });
-      toast({
-        title: status === "accepted" ? "Connection Accepted!" : "Connection Declined",
-      });
+      toast({ title: status === "accepted" ? "Connection Accepted!" : "Connection Declined" });
     } catch (err) {
       setConnectionStatus(prevStatus);
       toast({ title: "Failed to update", description: err.message, variant: "destructive" });
@@ -251,109 +275,46 @@ const Profile = () => {
     });
   };
 
-  const handleCoverUpload = async (e) => {
+  const handleImageUpload = async (e, type) => {
     const file = e.target.files?.[0];
+    if (e.target) e.target.value = "";
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      toast({
-        title: "Invalid file",
-        description: "Please select an image file (JPG, PNG, WebP).",
-        variant: "destructive",
-      });
+      toast({ title: "Invalid file", description: "Please select an image (JPG, PNG, WebP).", variant: "destructive" });
       return;
     }
-
     if (file.size > 10 * 1024 * 1024) {
-      toast({
-        title: "File too large",
-        description: "Image size must be under 10MB.",
-        variant: "destructive",
-      });
+      toast({ title: "File too large", description: "Image size must be under 10MB.", variant: "destructive" });
       return;
     }
 
-    setBannerUploading(true);
+    const setBusy = type === "cover" ? setBannerUploading : setAvatarUploading;
+    setBusy(true);
     try {
-      const imageUrl = await compressImageFile(file, {
-        maxWidth: 1600,
-        maxHeight: 900,
-        quality: 0.8,
-      });
-
-      const res = await api.post("/api/profile/image", {
-        type: "cover",
-        imageUrl,
-      });
-
-      setProfileUser((prev) => ({ ...prev, coverImage: res.user.coverImage }));
+      const imageUrl = await compressImageFile(
+        file,
+        type === "cover"
+          ? { maxWidth: 1600, maxHeight: 900, quality: 0.8 }
+          : { maxWidth: 640, maxHeight: 640, quality: 0.82 }
+      );
+      const res = await api.post("/api/profile/image", { type, imageUrl });
+      setProfileUser(res.user);
+      if (res.completionPercentage != null) setCompletion(res.completionPercentage);
       updateUser(res.user);
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.users });
       toast({
-        title: "Banner updated",
-        description: "Your profile banner has been updated successfully.",
+        title: type === "cover" ? "Banner updated" : "Photo updated",
+        description: `Your ${type === "cover" ? "profile banner" : "profile photo"} has been updated.`,
       });
     } catch (err) {
       toast({
         title: "Upload failed",
-        description: err.message || "Could not update cover banner.",
+        description: err.message || "Could not update image.",
         variant: "destructive",
       });
     } finally {
-      setBannerUploading(false);
-      if (e.target) e.target.value = "";
-    }
-  };
-
-  const handleAvatarUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith("image/")) {
-      toast({
-        title: "Invalid file",
-        description: "Please select an image file.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (file.size > 10 * 1024 * 1024) {
-      toast({
-        title: "File too large",
-        description: "Image size must be under 10MB.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    setAvatarUploading(true);
-    try {
-      const imageUrl = await compressImageFile(file, {
-        maxWidth: 640,
-        maxHeight: 640,
-        quality: 0.82,
-      });
-
-      const res = await api.post("/api/profile/image", {
-        type: "profile",
-        imageUrl,
-      });
-
-      setProfileUser((prev) => ({ ...prev, profileImage: res.user.profileImage }));
-      updateUser(res.user);
-      toast({
-        title: "Photo updated",
-        description: "Your profile photo has been updated successfully.",
-      });
-    } catch (err) {
-      toast({
-        title: "Upload failed",
-        description: err.message || "Could not update profile photo.",
-        variant: "destructive",
-      });
-    } finally {
-      setAvatarUploading(false);
-      if (e.target) e.target.value = "";
+      setBusy(false);
     }
   };
 
@@ -361,7 +322,7 @@ const Profile = () => {
     return (
       <div className="min-h-screen bg-[#FAF7F2] pb-16 animate-pulse">
         <div className="h-64 sm:h-72 lg:h-80 w-full bg-[#E5DFD5]" />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-20 sm:-mt-24 relative z-10 space-y-8">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 -mt-20 relative z-10 space-y-8">
           <div className="bg-white rounded-3xl border border-[#DED7CC] p-6 sm:p-8 h-56" />
         </div>
       </div>
@@ -372,6 +333,7 @@ const Profile = () => {
     return (
       <div className="min-h-screen bg-[#FAF7F2] flex flex-col items-center justify-center p-6 text-center space-y-4">
         <h1 className="font-display text-2xl font-bold text-[#26364A]">Student profile not found</h1>
+        <p className="text-sm text-[#74706A]">This profile may be private or no longer exists.</p>
         <Button onClick={() => navigate("/dashboard")} variant="hero">
           Return to Dashboard
         </Button>
@@ -380,25 +342,30 @@ const Profile = () => {
   }
 
   const isVerified = profileUser.verificationStatus === "verified";
-  const defaultCover = "https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=1200&auto=format&fit=crop&q=80";
+  const isPendingVerification = profileUser.verificationStatus === "pending";
+  const defaultCover =
+    "https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=1200&auto=format&fit=crop&q=80";
+
+  const hasSocials =
+    profileUser.socialLinks?.linkedin ||
+    profileUser.socialLinks?.instagram ||
+    profileUser.socialLinks?.portfolio;
 
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-[#242424] pb-16">
       {/* Cover Banner */}
       <div className="relative h-64 sm:h-72 lg:h-80 w-full overflow-hidden bg-gradient-to-r from-[#26364A] via-[#35485E] to-[#1E2B3A] border-b border-[#DED7CC]">
-        <img
-          src={profileUser.coverImage || defaultCover}
-          alt="Profile cover banner"
-          className="w-full h-full object-cover"
-          onError={(e) => {
-            e.currentTarget.style.display = "none";
-          }}
-        />
+        {!coverError && (
+          <img
+            src={profileUser.coverImage || defaultCover}
+            alt="Profile cover banner"
+            className="w-full h-full object-cover"
+            onError={() => setCoverError(true)}
+          />
+        )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-black/30 pointer-events-none" />
 
-        {/* Top Controls Bar: Back button on left, Update Banner on right */}
         <div className="absolute top-4 left-4 right-4 sm:top-6 sm:left-6 sm:right-6 z-20 flex items-center justify-between pointer-events-auto">
-          {/* Back button */}
           <button
             type="button"
             onClick={() => navigate(-1)}
@@ -408,14 +375,13 @@ const Profile = () => {
             <ArrowLeft className="w-4 h-4" />
           </button>
 
-          {/* Banner Actions for Own Profile */}
           {isOwnProfile && (
             <div className="flex items-center gap-2">
               <input
                 ref={coverFileRef}
                 type="file"
                 accept="image/*"
-                onChange={handleCoverUpload}
+                onChange={(e) => handleImageUpload(e, "cover")}
                 className="hidden"
               />
               <button
@@ -423,7 +389,6 @@ const Profile = () => {
                 disabled={bannerUploading}
                 onClick={() => coverFileRef.current?.click()}
                 className="px-3.5 py-2 bg-white/95 backdrop-blur-md hover:bg-white text-[#26364A] rounded-xl text-xs font-semibold shadow-sm flex items-center gap-2 border border-white/40 transition-all hover:scale-105 active:scale-95 disabled:opacity-75"
-                title="Change cover banner"
               >
                 {bannerUploading ? (
                   <Loader2 className="w-4 h-4 animate-spin text-[#C65D3A]" />
@@ -437,21 +402,18 @@ const Profile = () => {
         </div>
       </div>
 
-      {/* Main Profile Content Container */}
+      {/* Main Profile Content */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 -mt-16 sm:-mt-20 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          {/* Left Column: Student Bio & Core Actions */}
+          {/* Left Column */}
           <div className="bg-white rounded-2xl p-6 sm:p-7 border border-[#DED7CC] shadow-card flex flex-col items-center text-center">
-            {/* Avatar */}
             <div className="relative group w-28 h-28 rounded-2xl overflow-hidden border-4 border-white shadow-card bg-[#FAF7F2] shrink-0 mb-4">
-              {profileUser.profileImage ? (
+              {profileUser.profileImage && !avatarError ? (
                 <img
                   src={profileUser.profileImage}
                   alt={profileUser.name}
                   className="w-full h-full object-cover"
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
-                  }}
+                  onError={() => setAvatarError(true)}
                 />
               ) : (
                 <div className="w-full h-full bg-[#26364A] text-white flex items-center justify-center font-display text-3xl font-bold">
@@ -465,7 +427,7 @@ const Profile = () => {
                     ref={avatarFileRef}
                     type="file"
                     accept="image/*"
-                    onChange={handleAvatarUpload}
+                    onChange={(e) => handleImageUpload(e, "profile")}
                     className="hidden"
                   />
                   <button
@@ -488,7 +450,6 @@ const Profile = () => {
               )}
             </div>
 
-            {/* Name & Verification */}
             <div className="flex items-center gap-1.5 mb-1">
               <h1 className="font-display font-bold text-xl text-[#26364A]">{profileUser.name}</h1>
               {isVerified && <ShieldCheck className="w-5 h-5 text-[#66856A]" title="Verified Student" />}
@@ -500,10 +461,10 @@ const Profile = () => {
             </p>
 
             <p className="text-xs font-semibold text-[#C65D3A] mb-5">
-              {profileUser.profile?.course || "Undergraduate"} {profileUser.profile?.year ? `• ${profileUser.profile?.year}` : ""}
+              {profileUser.profile?.course || "Undergraduate"}{" "}
+              {profileUser.profile?.year ? `• ${profileUser.profile.year}` : ""}
             </p>
 
-            {/* Profile Completion for Own Profile */}
             {isOwnProfile && (
               <div className="w-full bg-[#FAF7F2] rounded-xl p-3.5 border border-[#DED7CC] text-left mb-5">
                 <div className="flex justify-between items-center mb-1.5 text-xs">
@@ -519,7 +480,6 @@ const Profile = () => {
               </div>
             )}
 
-            {/* Core Action Buttons */}
             <div className="w-full space-y-2.5">
               {isOwnProfile ? (
                 <>
@@ -539,7 +499,7 @@ const Profile = () => {
                       className="w-full text-xs h-10 border-[#D6A84F]/40 text-[#8C6B1C] bg-[#D6A84F]/10 hover:bg-[#D6A84F]/20"
                     >
                       <ShieldCheck className="w-3.5 h-3.5 mr-1.5 text-[#D6A84F]" />
-                      Verify Student ID
+                      {isPendingVerification ? "Verification Pending" : "Verify Student ID"}
                     </Button>
                   )}
 
@@ -566,7 +526,6 @@ const Profile = () => {
                 </>
               ) : (
                 <div className="space-y-2.5 w-full">
-                  {/* Connection Button */}
                   {connectionStatus.status === "accepted" ? (
                     <div className="w-full h-10 bg-[#66856A]/10 text-[#66856A] border border-[#66856A]/30 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5">
                       <UserCheck className="w-4 h-4" /> Connected Roommates
@@ -578,7 +537,11 @@ const Profile = () => {
                       onClick={handleCancelConnection}
                       className="w-full text-xs h-10 text-[#C65D3A] border-[#C65D3A]/30 hover:bg-[#C65D3A]/10"
                     >
-                      {connLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <Clock className="w-3.5 h-3.5 mr-1" />}
+                      {connLoading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                      ) : (
+                        <Clock className="w-3.5 h-3.5 mr-1" />
+                      )}
                       Request Pending (Click to Cancel)
                     </Button>
                   ) : connectionStatus.status === "pending_received" ? (
@@ -607,19 +570,25 @@ const Profile = () => {
                       onClick={handleSendConnection}
                       className="w-full bg-[#C65D3A] text-white hover:bg-[#A94A2D] text-xs h-10 shadow-xs"
                     >
-                      {connLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <UserPlus className="w-3.5 h-3.5 mr-1" />}
+                      {connLoading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                      ) : (
+                        <UserPlus className="w-3.5 h-3.5 mr-1" />
+                      )}
                       Connect as Roommates
                     </Button>
                   )}
 
-                  {/* Message & Bookmark */}
                   <div className="grid grid-cols-4 gap-2">
-                    {/* Privacy: chatting is only allowed after the request is accepted */}
                     <Button
                       variant="secondary"
                       disabled={connectionStatus?.status !== "accepted"}
-                      title={connectionStatus?.status !== "accepted" ? "Connect first - you can message after they accept" : ""}
-                      onClick={() => navigate(`/chat?to=${profileUser._id}&mode=personal`)}
+                      title={
+                        connectionStatus?.status !== "accepted"
+                          ? "Connect first - you can message after they accept"
+                          : ""
+                      }
+                      onClick={() => navigate(`/chat?to=${profileUser._id || profileUser.uid}&mode=personal`)}
                       className="col-span-3 text-xs h-10 bg-[#26364A] text-white hover:bg-[#1B2735] disabled:opacity-50"
                     >
                       <MessageCircle className="w-3.5 h-3.5 mr-1.5" />
@@ -628,7 +597,9 @@ const Profile = () => {
                     <Button
                       variant="outline"
                       onClick={handleToggleBookmark}
-                      className={`h-10 border-[#DED7CC] ${isSaved ? "text-[#C65D3A] bg-[#C65D3A]/10" : "text-[#74706A] hover:bg-[#F1EAE0]"}`}
+                      className={`h-10 border-[#DED7CC] ${
+                        isSaved ? "text-[#C65D3A] bg-[#C65D3A]/10" : "text-[#74706A] hover:bg-[#F1EAE0]"
+                      }`}
                       title={isSaved ? "Remove from bookmarks" : "Save bookmark"}
                     >
                       {isSaved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
@@ -637,11 +608,66 @@ const Profile = () => {
                 </div>
               )}
             </div>
+
+            {/* Contact & Social Links (respecting PrivacySettings) */}
+            {(profileUser.email || profileUser.phone || hasSocials) && (
+              <div className="w-full pt-5 mt-5 border-t border-[#DED7CC]/60 space-y-2 text-left text-xs">
+                {profileUser.email && (
+                  <div className="flex items-center gap-2 text-[#74706A]">
+                    <Mail className="w-3.5 h-3.5 text-[#C65D3A] shrink-0" />
+                    <span className="truncate">{profileUser.email}</span>
+                  </div>
+                )}
+                {profileUser.phone && (
+                  <div className="flex items-center gap-2 text-[#74706A]">
+                    <Phone className="w-3.5 h-3.5 text-[#C65D3A] shrink-0" />
+                    <span>{profileUser.phone}</span>
+                  </div>
+                )}
+                {hasSocials && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {profileUser.socialLinks?.linkedin && (
+                      <a
+                        href={normalizeSocialUrl(profileUser.socialLinks.linkedin)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FAF7F2] border border-[#DED7CC] text-[#26364A] hover:border-[#C65D3A] font-medium"
+                      >
+                        <ExternalLink className="w-3 h-3 text-[#C65D3A]" /> LinkedIn
+                      </a>
+                    )}
+                    {profileUser.socialLinks?.instagram && (
+                      <a
+                        href={
+                          profileUser.socialLinks.instagram.startsWith("http")
+                            ? profileUser.socialLinks.instagram
+                            : `https://instagram.com/${profileUser.socialLinks.instagram.replace(/^@/, "")}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FAF7F2] border border-[#DED7CC] text-[#26364A] hover:border-[#C65D3A] font-medium"
+                      >
+                        <ExternalLink className="w-3 h-3 text-[#C65D3A]" /> Instagram
+                      </a>
+                    )}
+                    {profileUser.socialLinks?.portfolio && (
+                      <a
+                        href={normalizeSocialUrl(profileUser.socialLinks.portfolio)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FAF7F2] border border-[#DED7CC] text-[#26364A] hover:border-[#C65D3A] font-medium"
+                      >
+                        <Globe className="w-3 h-3 text-[#C65D3A]" /> Portfolio
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
-          {/* Right Column: Bio, Academic Info, Living Habits */}
+          {/* Right Column */}
           <div className="lg:col-span-2 space-y-6">
-            {/* About Student */}
             <div className="bg-white rounded-2xl p-6 sm:p-7 border border-[#DED7CC] shadow-card space-y-4">
               <h2 className="font-display font-bold text-lg text-[#26364A] flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#C65D3A]" />
@@ -651,8 +677,9 @@ const Profile = () => {
                 {profileUser.bio || "No student bio added yet."}
               </p>
 
-              {/* Interests & Hobbies */}
-              {(profileUser.interests?.length > 0 || profileUser.hobbies?.length > 0) && (
+              {(profileUser.interests?.length > 0 ||
+                profileUser.hobbies?.length > 0 ||
+                profileUser.languages?.length > 0) && (
                 <div className="pt-4 border-t border-[#DED7CC]/60 space-y-3">
                   {profileUser.interests?.length > 0 && (
                     <div>
@@ -689,11 +716,28 @@ const Profile = () => {
                       </div>
                     </div>
                   )}
+
+                  {profileUser.languages?.length > 0 && (
+                    <div>
+                      <span className="text-[11px] font-semibold text-[#74706A] uppercase tracking-wider block mb-1.5">
+                        Languages
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {profileUser.languages.map((item, idx) => (
+                          <span
+                            key={idx}
+                            className="px-2.5 py-1 bg-[#FAF7F2] border border-[#DED7CC] text-[#26364A] rounded-lg text-xs font-medium"
+                          >
+                            {item}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
-            {/* Academic Information */}
             <div className="bg-white rounded-2xl p-6 sm:p-7 border border-[#DED7CC] shadow-card space-y-4">
               <h2 className="font-display font-bold text-lg text-[#26364A] flex items-center gap-2">
                 <GraduationCap className="w-4 h-4 text-[#C65D3A]" />
@@ -730,13 +774,14 @@ const Profile = () => {
                 <div className="bg-[#FAF7F2] p-3.5 rounded-xl border border-[#DED7CC]">
                   <span className="text-[#74706A] block text-[11px]">Campus Location / City</span>
                   <span className="font-semibold text-sm text-[#26364A] mt-0.5 block">
-                    {profileUser.city ? `${profileUser.city}${profileUser.state ? `, ${profileUser.state}` : ""}` : "Campus Vicinity"}
+                    {profileUser.city
+                      ? `${profileUser.city}${profileUser.state ? `, ${profileUser.state}` : ""}`
+                      : "Campus Vicinity"}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Roommate & Living Habits */}
             <div className="bg-white rounded-2xl p-6 sm:p-7 border border-[#DED7CC] shadow-card space-y-4">
               <h2 className="font-display font-bold text-lg text-[#26364A] flex items-center gap-2">
                 <Home className="w-4 h-4 text-[#C65D3A]" />
@@ -830,7 +875,6 @@ const Profile = () => {
         </div>
       </div>
 
-      {/* Student Verification Modal */}
       <StudentVerificationModal isOpen={showVerifyModal} onClose={() => setShowVerifyModal(false)} />
     </div>
   );

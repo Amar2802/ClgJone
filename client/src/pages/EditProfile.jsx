@@ -1,17 +1,35 @@
 import { useState, useEffect, useRef } from "react";
-import { CollegeSearch } from "@/components/CollegeSearch";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  Camera,
+  User,
+  Sparkles,
+  Heart,
+  Save,
+  Plus,
+  X,
+  Link2,
+  Globe,
+  Check,
+  Loader2,
+  Eye,
+} from "lucide-react";
+import { CollegeSearch } from "@/components/CollegeSearch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
+import { syncRoommateProfile } from "@/services/firestore/roommates";
+import { QUERY_KEYS } from "@/hooks/useAppData";
 import { useToast } from "@/hooks/useToast";
-import { Loader2 } from "lucide-react";
 
-const compressImageFile = (file, { maxWidth, maxHeight, quality }) => {
-  return new Promise((resolve, reject) => {
+const compressImageFile = (file, { maxWidth, maxHeight, quality }) =>
+  new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.readAsDataURL(file);
     reader.onload = (event) => {
@@ -21,7 +39,6 @@ const compressImageFile = (file, { maxWidth, maxHeight, quality }) => {
         const canvas = document.createElement("canvas");
         let width = img.width;
         let height = img.height;
-
         if (width > maxWidth) {
           height = Math.round((height * maxWidth) / width);
           width = maxWidth;
@@ -30,25 +47,31 @@ const compressImageFile = (file, { maxWidth, maxHeight, quality }) => {
           width = Math.round((width * maxHeight) / height);
           height = maxHeight;
         }
-
         canvas.width = width;
         canvas.height = height;
-
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, width, height);
-
+        canvas.getContext("2d").drawImage(img, 0, 0, width, height);
         resolve(canvas.toDataURL("image/jpeg", quality));
       };
       img.onerror = (err) => reject(err);
     };
     reader.onerror = (err) => reject(err);
   });
+
+const normalizeUrl = (val) => {
+  const s = String(val || "").trim();
+  if (!s) return "";
+  return /^https?:\/\//i.test(s) ? s : `https://${s}`;
 };
+
+const inputCls =
+  "mt-1.5 h-11 px-3.5 rounded-xl border border-[#DED7CC] bg-[#FAF7F2] text-sm text-[#242424] focus:outline-none focus:border-[#C65D3A] focus:ring-1 focus:ring-[#C65D3A] w-full transition-colors";
+const labelCls = "text-xs font-semibold text-[#26364A]";
 
 const EditProfile = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user, updateUser } = useAuth();
+  const queryClient = useQueryClient();
 
   const profileFileRef = useRef(null);
   const coverFileRef = useRef(null);
@@ -57,8 +80,9 @@ const EditProfile = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [imageUploading, setImageUploading] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
+  const [coverError, setCoverError] = useState(false);
 
-  // Form states
   const [basic, setBasic] = useState({
     name: "",
     phone: "",
@@ -79,8 +103,10 @@ const EditProfile = () => {
   const [bio, setBio] = useState("");
   const [interestInput, setInterestInput] = useState("");
   const [hobbyInput, setHobbyInput] = useState("");
+  const [languageInput, setLanguageInput] = useState("");
   const [interests, setInterests] = useState([]);
   const [hobbies, setHobbies] = useState([]);
+  const [languages, setLanguages] = useState([]);
 
   const [socials, setSocials] = useState({
     linkedin: "",
@@ -108,18 +134,23 @@ const EditProfile = () => {
 
   const toggleIntent = (intentKey) => {
     setAccommodationIntent((prev) =>
-      prev.includes(intentKey)
-        ? prev.filter((k) => k !== intentKey)
-        : [...prev, intentKey]
+      prev.includes(intentKey) ? prev.filter((k) => k !== intentKey) : [...prev, intentKey]
     );
   };
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [user?.profileImage]);
+
+  useEffect(() => {
+    setCoverError(false);
+  }, [user?.coverImage]);
 
   useEffect(() => {
     if (!user) {
       navigate("/login");
       return;
     }
-
     if (profileLoadedRef.current) return;
     profileLoadedRef.current = true;
 
@@ -132,7 +163,7 @@ const EditProfile = () => {
           name: u.name || "",
           phone: u.phone || "",
           userType: u.userType || "Student",
-          age: u.age || "",
+          age: u.age ?? "",
           gender: u.gender || "",
           city: u.city || "",
           state: u.state || "",
@@ -149,6 +180,7 @@ const EditProfile = () => {
         setBio(u.bio || "");
         setInterests(u.interests || []);
         setHobbies(u.hobbies || []);
+        setLanguages(u.languages || []);
 
         setSocials({
           linkedin: u.socialLinks?.linkedin || "",
@@ -185,9 +217,20 @@ const EditProfile = () => {
     loadProfile();
   }, [user, navigate, toast]);
 
-  // Handle image updates (Profile/Cover)
-  const handlePickedImage = async (type, file) => {
+  const handlePickedImage = async (type, e) => {
+    const file = e.target.files?.[0];
+    if (e.target) e.target.value = "";
     if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      toast({ title: "Invalid file", description: "Please select an image (JPG, PNG, WebP).", variant: "destructive" });
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast({ title: "File too large", description: "Image size must be under 10MB.", variant: "destructive" });
+      return;
+    }
+
     setImageUploading(true);
     try {
       const imageUrl = await compressImageFile(
@@ -196,81 +239,69 @@ const EditProfile = () => {
           ? { maxWidth: 640, maxHeight: 640, quality: 0.82 }
           : { maxWidth: 1600, maxHeight: 900, quality: 0.8 }
       );
-
-      const res = await api.post("/api/profile/image", {
-        type,
-        imageUrl,
-      });
+      const res = await api.post("/api/profile/image", { type, imageUrl });
       updateUser(res.user);
+      syncRoommateProfile(res.user).catch(() => {});
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.users });
       toast({
         title: "Success",
         description: `Your ${type === "profile" ? "profile photo" : "banner"} was updated.`,
       });
     } catch (err) {
-      toast({
-        title: "Upload failed",
-        description: err.message,
-        variant: "destructive",
-      });
+      toast({ title: "Upload failed", description: err.message, variant: "destructive" });
     } finally {
       setImageUploading(false);
     }
   };
 
-  // Add Tags
-  const addInterest = () => {
-    if (interestInput.trim() && !interests.includes(interestInput.trim())) {
-      setInterests([...interests, interestInput.trim()]);
-      setInterestInput("");
+  const addTag = (val, setVal, list, setList) => {
+    const trimmed = val.trim();
+    if (trimmed && !list.includes(trimmed)) {
+      setList([...list, trimmed]);
+      setVal("");
     }
   };
 
-  const removeInterest = (tag) => {
-    setInterests(interests.filter((i) => i !== tag));
-  };
-
-  const addHobby = () => {
-    if (hobbyInput.trim() && !hobbies.includes(hobbyInput.trim())) {
-      setHobbies([...hobbies, hobbyInput.trim()]);
-      setHobbyInput("");
-    }
-  };
-
-  const removeHobby = (tag) => {
-    setHobbies(hobbies.filter((h) => h !== tag));
-  };
-
-  // Save General Profile Data
   const handleSaveGeneral = async (e) => {
     if (e) e.preventDefault();
+    if (!basic.name || basic.name.trim().length < 2) {
+      toast({ title: "Name required", description: "Full name must be at least 2 characters.", variant: "destructive" });
+      return;
+    }
     setSaving(true);
     try {
       const sanitizedBasic = {
         ...basic,
+        name: basic.name.trim(),
         age: basic.age === "" ? null : Number(basic.age),
       };
+      const normalizedSocials = {
+        linkedin: normalizeUrl(socials.linkedin),
+        instagram: String(socials.instagram || "").trim(),
+        portfolio: normalizeUrl(socials.portfolio),
+      };
+      setSocials(normalizedSocials);
+
       const res = await api.put("/api/profile", {
         ...sanitizedBasic,
         bio,
         interests,
         hobbies,
-        socialLinks: socials,
+        languages,
+        socialLinks: normalizedSocials,
         accommodationIntent,
       });
       updateUser(res.user);
+      syncRoommateProfile(res.user).catch(() => {});
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.users });
       toast({ title: "Profile saved successfully!" });
     } catch (err) {
-      toast({
-        title: "Save failed",
-        description: err.message,
-        variant: "destructive",
-      });
+      toast({ title: "Save failed", description: err.message, variant: "destructive" });
     } finally {
       setSaving(false);
     }
   };
 
-  // Save Preferences Data
   const handleSavePreferences = async (e) => {
     if (e) e.preventDefault();
     setSaving(true);
@@ -280,13 +311,11 @@ const EditProfile = () => {
         accommodationIntent,
       });
       updateUser(res.user);
+      syncRoommateProfile(res.user).catch(() => {});
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.users });
       toast({ title: "Preferences saved successfully!" });
     } catch (err) {
-      toast({
-        title: "Save failed",
-        description: err.message,
-        variant: "destructive",
-      });
+      toast({ title: "Save failed", description: err.message, variant: "destructive" });
     } finally {
       setSaving(false);
     }
@@ -294,25 +323,45 @@ const EditProfile = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <Loader2 className="w-10 h-10 text-primary animate-spin" />
+      <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 text-[#C65D3A] animate-spin" />
       </div>
     );
   }
 
+  const defaultCover =
+    "https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=1200&auto=format&fit=crop&q=80";
+
   return (
-    <div className="min-h-screen bg-background pb-16">
-      <div className="max-w-4xl mx-auto px-margin-mobile md:px-gutter pt-8 space-y-6">
+    <div className="min-h-screen bg-[#FAF7F2] text-[#242424] pb-16">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
         {/* Header */}
-        <div className="flex items-center gap-4">
-          <button
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate("/profile")}
+              className="w-10 h-10 bg-white hover:bg-[#F1EAE0] text-[#26364A] flex items-center justify-center rounded-xl shadow-xs border border-[#DED7CC] transition-colors"
+              aria-label="Back to profile"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div>
+              <h1 className="font-display text-2xl font-bold text-[#26364A]">Edit Profile</h1>
+              <p className="text-xs text-[#74706A]">Keep your campus details and roommate preferences up to date</p>
+            </div>
+          </div>
+
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={() => navigate("/profile")}
-            className="w-11 h-11 bg-surface-bright/90 backdrop-blur-md hover:bg-surface text-on-surface flex items-center justify-center rounded-full shadow-md border border-outline-variant/10 transition-transform active:scale-95"
+            className="border-[#DED7CC] text-[#26364A] hover:bg-[#F1EAE0] text-xs"
           >
-            <span className="material-symbols-outlined">arrow_back</span>
-          </button>
-          <h1 className="font-headline-lg text-headline-lg text-on-surface">Edit Profile</h1>
+            <Eye className="w-3.5 h-3.5 mr-1.5" />
+            View Profile
+          </Button>
         </div>
 
         {/* Hidden File Inputs */}
@@ -321,114 +370,108 @@ const EditProfile = () => {
           ref={profileFileRef}
           className="hidden"
           accept="image/*"
-          onChange={(e) => handlePickedImage("profile", e.target.files[0])}
+          onChange={(e) => handlePickedImage("profile", e)}
         />
         <input
           type="file"
           ref={coverFileRef}
           className="hidden"
           accept="image/*"
-          onChange={(e) => handlePickedImage("cover", e.target.files[0])}
+          onChange={(e) => handlePickedImage("cover", e)}
         />
 
-        {/* Cover Photo Editor */}
-        <div
-          className="relative h-56 w-full rounded-[2rem] overflow-hidden bg-surface-container-high border border-outline-variant/10 group cursor-pointer shadow-sm hover:shadow-md transition-shadow"
-          onClick={() => !imageUploading && coverFileRef.current?.click()}
-        >
-          <img
-            src={user?.coverImage || "https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1200&q=80"}
-            alt="Cover"
-            className="w-full h-full object-cover"
-          />
-          {imageUploading ? (
-            <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-              <Loader2 className="w-8 h-8 text-white animate-spin" />
-            </div>
-          ) : (
-            <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-              <span className="bg-surface-bright/95 text-on-surface px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-2 border border-outline-variant/10 shadow-sm">
-                <span className="material-symbols-outlined text-primary text-lg">image</span>
-                Change Cover Banner
+        {/* Cover & Avatar Editor */}
+        <div className="relative">
+          <div
+            className="relative h-52 sm:h-56 w-full rounded-2xl overflow-hidden bg-gradient-to-r from-[#26364A] via-[#35485E] to-[#1E2B3A] border border-[#DED7CC] group cursor-pointer shadow-card"
+            onClick={() => !imageUploading && coverFileRef.current?.click()}
+          >
+            {!coverError && (
+              <img
+                src={user?.coverImage || defaultCover}
+                alt="Cover"
+                className="w-full h-full object-cover"
+                onError={() => setCoverError(true)}
+              />
+            )}
+            <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+              <span className="bg-white/95 text-[#26364A] px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-sm">
+                {imageUploading ? <Loader2 className="w-4 h-4 animate-spin text-[#C65D3A]" /> : <Camera className="w-4 h-4 text-[#C65D3A]" />}
+                <span>Change Cover Banner</span>
               </span>
             </div>
-          )}
-        </div>
+          </div>
 
-        {/* Avatar Photo Editor */}
-        <div className="flex flex-col sm:flex-row items-center gap-6 -mt-20 sm:pl-8 relative z-10">
-          <div
-            className="relative w-36 h-36 rounded-full overflow-hidden border-4 border-surface shadow-md bg-surface-container-high group cursor-pointer ring-4 ring-primary/5 hover:ring-primary/10 transition-all"
-            onClick={() => !imageUploading && profileFileRef.current?.click()}
-          >
-            {user?.profileImage ? (
-              <img
-                src={user.profileImage}
-                alt="Avatar"
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <div className="w-full h-full bg-gradient-to-br from-primary/80 to-secondary flex items-center justify-center text-on-primary font-display text-4xl font-bold">
-                {user?.name?.[0]?.toUpperCase() || "U"}
+          <div className="flex items-end gap-4 -mt-14 pl-5 sm:pl-8 relative z-10">
+            <div
+              className="relative w-28 h-28 rounded-2xl overflow-hidden border-4 border-white shadow-card bg-[#FAF7F2] group cursor-pointer"
+              onClick={() => !imageUploading && profileFileRef.current?.click()}
+            >
+              {user?.profileImage && !avatarError ? (
+                <img
+                  src={user.profileImage}
+                  alt="Avatar"
+                  className="w-full h-full object-cover"
+                  onError={() => setAvatarError(true)}
+                />
+              ) : (
+                <div className="w-full h-full bg-[#26364A] flex items-center justify-center text-white font-display text-3xl font-bold">
+                  {user?.name?.[0]?.toUpperCase() || "S"}
+                </div>
+              )}
+              <div className="absolute inset-0 bg-black/45 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white">
+                {imageUploading ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <>
+                    <Camera className="w-5 h-5 mb-0.5" />
+                    <span className="text-[10px] font-semibold">Change</span>
+                  </>
+                )}
               </div>
-            )}
-            {imageUploading ? (
-              <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-                <Loader2 className="w-6 h-6 text-white animate-spin" />
-              </div>
-            ) : (
-              <div className="absolute inset-0 bg-black/45 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                <span className="material-symbols-outlined text-white text-2xl animate-pulse">photo_camera</span>
-              </div>
-            )}
+            </div>
           </div>
         </div>
 
-        {/* Edit Profile Form Tabs */}
-        <Tabs defaultValue="basic" className="w-full pt-6">
-          <TabsList className="grid w-full grid-cols-3 bg-surface-container-high rounded-full p-1 border border-outline-variant/10 h-12">
-            <TabsTrigger value="basic" className="flex items-center justify-center gap-2 rounded-full font-title-md text-sm py-2 text-on-surface-variant data-[state=active]:bg-surface data-[state=active]:text-on-surface data-[state=active]:shadow-sm">
-              <span className="material-symbols-outlined text-lg">person</span> Basic Info
+        {/* Form Tabs */}
+        <Tabs defaultValue="basic" className="w-full pt-2">
+          <TabsList className="grid w-full grid-cols-3 bg-[#F1EAE0] rounded-xl p-1 border border-[#DED7CC] h-11">
+            <TabsTrigger
+              value="basic"
+              className="flex items-center justify-center gap-1.5 rounded-lg text-xs font-semibold text-[#74706A] data-[state=active]:bg-white data-[state=active]:text-[#26364A] data-[state=active]:shadow-xs"
+            >
+              <User className="w-3.5 h-3.5" /> Basic Info
             </TabsTrigger>
-            <TabsTrigger value="about" className="flex items-center justify-center gap-2 rounded-full font-title-md text-sm py-2 text-on-surface-variant data-[state=active]:bg-surface data-[state=active]:text-on-surface data-[state=active]:shadow-sm">
-              <span className="material-symbols-outlined text-lg">stars</span> About & Tags
+            <TabsTrigger
+              value="about"
+              className="flex items-center justify-center gap-1.5 rounded-lg text-xs font-semibold text-[#74706A] data-[state=active]:bg-white data-[state=active]:text-[#26364A] data-[state=active]:shadow-xs"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> About & Tags
             </TabsTrigger>
-            <TabsTrigger value="prefs" className="flex items-center justify-center gap-2 rounded-full font-title-md text-sm py-2 text-on-surface-variant data-[state=active]:bg-surface data-[state=active]:text-on-surface data-[state=active]:shadow-sm">
-              <span className="material-symbols-outlined text-lg">favorite</span> Preferences
+            <TabsTrigger
+              value="prefs"
+              className="flex items-center justify-center gap-1.5 rounded-lg text-xs font-semibold text-[#74706A] data-[state=active]:bg-white data-[state=active]:text-[#26364A] data-[state=active]:shadow-xs"
+            >
+              <Heart className="w-3.5 h-3.5" /> Preferences
             </TabsTrigger>
           </TabsList>
 
-          {/* Basic Info Content */}
+          {/* Basic Info Tab */}
           <TabsContent value="basic">
-            <div className="bg-surface-container-lowest rounded-3xl p-8 border border-outline-variant/15 shadow-[0_4px_40px_rgba(0,0,0,0.03)] mt-6">
-              <form onSubmit={handleSaveGeneral} className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="bg-white rounded-2xl p-6 sm:p-8 border border-[#DED7CC] shadow-card mt-4">
+              <form onSubmit={handleSaveGeneral} className="space-y-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div>
-                    <Label htmlFor="name" className="font-title-md text-xs text-on-surface-variant">Full Name</Label>
-                    <Input
-                      id="name"
-                      value={basic.name}
-                      onChange={(e) => setBasic({ ...basic, name: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
+                    <Label htmlFor="name" className={labelCls}>Full Name</Label>
+                    <Input id="name" value={basic.name} onChange={(e) => setBasic({ ...basic, name: e.target.value })} className={inputCls} required />
                   </div>
                   <div>
-                    <Label htmlFor="phone" className="font-title-md text-xs text-on-surface-variant">Phone Number</Label>
-                    <Input
-                      id="phone"
-                      value={basic.phone}
-                      onChange={(e) => setBasic({ ...basic, phone: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
+                    <Label htmlFor="phone" className={labelCls}>Phone Number</Label>
+                    <Input id="phone" value={basic.phone} onChange={(e) => setBasic({ ...basic, phone: e.target.value })} className={inputCls} placeholder="+91 ..." />
                   </div>
                   <div>
-                    <Label htmlFor="userType" className="font-title-md text-xs text-on-surface-variant">User Category / Role</Label>
-                    <select
-                      id="userType"
-                      value={basic.userType}
-                      onChange={(e) => setBasic({ ...basic, userType: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors w-full text-sm font-medium"
-                    >
+                    <Label htmlFor="userType" className={labelCls}>User Category / Role</Label>
+                    <select id="userType" value={basic.userType} onChange={(e) => setBasic({ ...basic, userType: e.target.value })} className={inputCls}>
                       <option value="Student">Student (Default)</option>
                       <option value="Aspirant">Aspirant / Exam Prepper</option>
                       <option value="Working Professional">Working Professional</option>
@@ -436,23 +479,12 @@ const EditProfile = () => {
                     </select>
                   </div>
                   <div>
-                    <Label htmlFor="age" className="font-title-md text-xs text-on-surface-variant">Age</Label>
-                    <Input
-                      id="age"
-                      type="number"
-                      value={basic.age}
-                      onChange={(e) => setBasic({ ...basic, age: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
+                    <Label htmlFor="age" className={labelCls}>Age</Label>
+                    <Input id="age" type="number" min={16} max={100} value={basic.age} onChange={(e) => setBasic({ ...basic, age: e.target.value })} className={inputCls} />
                   </div>
                   <div>
-                    <Label htmlFor="gender" className="font-title-md text-xs text-on-surface-variant">Gender</Label>
-                    <select
-                      id="gender"
-                      value={basic.gender}
-                      onChange={(e) => setBasic({ ...basic, gender: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors w-full text-sm font-medium"
-                    >
+                    <Label htmlFor="gender" className={labelCls}>Gender</Label>
+                    <select id="gender" value={basic.gender} onChange={(e) => setBasic({ ...basic, gender: e.target.value })} className={inputCls}>
                       <option value="">Select Gender</option>
                       <option value="Male">Male</option>
                       <option value="Female">Female</option>
@@ -462,60 +494,34 @@ const EditProfile = () => {
                     </select>
                   </div>
                   <div>
-                    <Label htmlFor="city" className="font-title-md text-xs text-on-surface-variant">City</Label>
-                    <Input
-                      id="city"
-                      value={basic.city}
-                      onChange={(e) => setBasic({ ...basic, city: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
+                    <Label htmlFor="city" className={labelCls}>City</Label>
+                    <Input id="city" value={basic.city} onChange={(e) => setBasic({ ...basic, city: e.target.value })} className={inputCls} />
                   </div>
                   <div>
-                    <Label htmlFor="state" className="font-title-md text-xs text-on-surface-variant">State</Label>
-                    <Input
-                      id="state"
-                      value={basic.state}
-                      onChange={(e) => setBasic({ ...basic, state: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
+                    <Label htmlFor="state" className={labelCls}>State</Label>
+                    <Input id="state" value={basic.state} onChange={(e) => setBasic({ ...basic, state: e.target.value })} className={inputCls} />
                   </div>
                   <div>
-                    <Label htmlFor="college" className="font-title-md text-xs text-on-surface-variant">College / University</Label>
+                    <Label htmlFor="college" className={labelCls}>College / University</Label>
                     <CollegeSearch
                       id="college"
                       className="mt-1.5"
                       value={basic.college}
                       onChange={(v) => setBasic({ ...basic, college: v })}
-                      inputClassName="w-full h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                      inputClassName="w-full h-11 px-3.5 rounded-xl border border-[#DED7CC] bg-[#FAF7F2] text-sm focus:outline-none focus:border-[#C65D3A] focus:ring-1 focus:ring-[#C65D3A]"
                     />
                   </div>
                   <div>
-                    <Label htmlFor="course" className="font-title-md text-xs text-on-surface-variant">Course / Major</Label>
-                    <Input
-                      id="course"
-                      value={basic.course}
-                      onChange={(e) => setBasic({ ...basic, course: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
+                    <Label htmlFor="course" className={labelCls}>Course / Major</Label>
+                    <Input id="course" value={basic.course} onChange={(e) => setBasic({ ...basic, course: e.target.value })} className={inputCls} placeholder="e.g. B.Tech, MBA" />
                   </div>
                   <div>
-                    <Label htmlFor="branch" className="font-title-md text-xs text-on-surface-variant">Branch / Department</Label>
-                    <Input
-                      id="branch"
-                      value={basic.branch}
-                      onChange={(e) => setBasic({ ...basic, branch: e.target.value })}
-                      placeholder="e.g. Computer Science, Mechanical"
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
+                    <Label htmlFor="branch" className={labelCls}>Branch / Department</Label>
+                    <Input id="branch" value={basic.branch} onChange={(e) => setBasic({ ...basic, branch: e.target.value })} placeholder="e.g. Computer Science" className={inputCls} />
                   </div>
                   <div>
-                    <Label htmlFor="year" className="font-title-md text-xs text-on-surface-variant">Year of Study</Label>
-                    <select
-                      id="year"
-                      value={basic.year}
-                      onChange={(e) => setBasic({ ...basic, year: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors w-full text-sm font-medium"
-                    >
+                    <Label htmlFor="year" className={labelCls}>Year of Study</Label>
+                    <select id="year" value={basic.year} onChange={(e) => setBasic({ ...basic, year: e.target.value })} className={inputCls}>
                       <option value="">Select Year of Study</option>
                       <option value="Freshman / 1st Year">Freshman / 1st Year</option>
                       <option value="Sophomore / 2nd Year">Sophomore / 2nd Year</option>
@@ -527,97 +533,109 @@ const EditProfile = () => {
                   </div>
                 </div>
 
-                <div className="flex justify-end pt-4">
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="h-12 px-6 bg-primary text-on-primary hover:bg-primary/95 transition-colors rounded-xl font-title-md text-sm flex items-center justify-center gap-2 shadow-sm shadow-primary/10"
-                  >
-                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <span className="material-symbols-outlined text-lg">save</span>} Save Changes
-                  </button>
+                <div className="flex justify-end pt-3">
+                  <Button type="submit" disabled={saving} className="bg-[#C65D3A] hover:bg-[#A94A2D] text-white h-10 px-6 rounded-xl text-xs font-semibold">
+                    {saving ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Save className="w-4 h-4 mr-1.5" />}
+                    Save Changes
+                  </Button>
                 </div>
               </form>
             </div>
           </TabsContent>
 
-          {/* About & Tags Content */}
+          {/* About & Tags Tab */}
           <TabsContent value="about">
-            <div className="bg-surface-container-lowest rounded-3xl p-8 border border-outline-variant/15 shadow-[0_4px_40px_rgba(0,0,0,0.03)] mt-6">
+            <div className="bg-white rounded-2xl p-6 sm:p-8 border border-[#DED7CC] shadow-card mt-4">
               <form onSubmit={handleSaveGeneral} className="space-y-6">
                 <div>
-                  <Label htmlFor="bio" className="font-title-md text-xs text-on-surface-variant">Short Bio</Label>
+                  <Label htmlFor="bio" className={labelCls}>Short Bio</Label>
                   <Textarea
                     id="bio"
                     rows={4}
+                    maxLength={500}
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
-                    className="mt-1.5 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors resize-none p-4 w-full text-sm leading-relaxed"
+                    className="mt-1.5 rounded-xl border border-[#DED7CC] bg-[#FAF7F2] focus:outline-none focus:border-[#C65D3A] focus:ring-1 focus:ring-[#C65D3A] p-3.5 text-sm"
                     placeholder="Tell other students about yourself..."
                   />
+                  <span className="text-[11px] text-[#74706A] block text-right mt-1">{bio.length}/500</span>
                 </div>
 
-                {/* Interests Tags */}
+                {/* Interests */}
                 <div className="space-y-2">
-                  <Label className="font-title-md text-xs text-on-surface-variant">Interests</Label>
-                  <div className="flex gap-3">
+                  <Label className={labelCls}>Interests</Label>
+                  <div className="flex gap-2">
                     <Input
                       value={interestInput}
                       onChange={(e) => setInterestInput(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addInterest())}
-                      placeholder="e.g. Gaming, Coding, Football"
-                      className="h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                      onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addTag(interestInput, setInterestInput, interests, setInterests))}
+                      placeholder="e.g. Coding, Cricket, AI"
+                      className="h-10 rounded-xl border-[#DED7CC] bg-[#FAF7F2]"
                     />
-                    <button
-                      type="button"
-                      onClick={addInterest}
-                      className="h-12 px-5 border border-outline-variant text-on-surface hover:bg-surface-container transition-colors rounded-xl font-title-md text-sm flex items-center justify-center gap-1.5"
-                    >
-                      <span className="material-symbols-outlined text-lg">add</span> Add
-                    </button>
+                    <Button type="button" variant="outline" onClick={() => addTag(interestInput, setInterestInput, interests, setInterests)} className="h-10 border-[#DED7CC]">
+                      <Plus className="w-4 h-4 mr-1" /> Add
+                    </Button>
                   </div>
-                  <div className="flex flex-wrap gap-2 mt-3">
+                  <div className="flex flex-wrap gap-2">
                     {interests.map((tag) => (
-                      <span
-                        key={tag}
-                        className="inline-flex items-center gap-1 bg-surface-container text-on-surface-variant border border-outline-variant/20 px-3.5 py-1.5 rounded-full font-label-caps text-xs"
-                      >
+                      <span key={tag} className="inline-flex items-center gap-1.5 bg-[#F1EAE0] text-[#26364A] px-3 py-1 rounded-full text-xs font-medium">
                         {tag}
-                        <button type="button" onClick={() => removeInterest(tag)} className="text-on-surface-variant hover:text-on-surface ml-1">
-                          <span className="material-symbols-outlined text-[14px]">close</span>
+                        <button type="button" onClick={() => setInterests(interests.filter((i) => i !== tag))} className="hover:text-[#B94A48]">
+                          <X className="w-3.5 h-3.5" />
                         </button>
                       </span>
                     ))}
                   </div>
                 </div>
 
-                {/* Hobbies Tags */}
+                {/* Hobbies */}
                 <div className="space-y-2">
-                  <Label className="font-title-md text-xs text-on-surface-variant">Hobbies</Label>
-                  <div className="flex gap-3">
+                  <Label className={labelCls}>Hobbies</Label>
+                  <div className="flex gap-2">
                     <Input
                       value={hobbyInput}
                       onChange={(e) => setHobbyInput(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addHobby())}
+                      onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addTag(hobbyInput, setHobbyInput, hobbies, setHobbies))}
                       placeholder="e.g. Painting, Reading, Hiking"
-                      className="h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                      className="h-10 rounded-xl border-[#DED7CC] bg-[#FAF7F2]"
                     />
-                    <button
-                      type="button"
-                      onClick={addHobby}
-                      className="h-12 px-5 border border-outline-variant text-on-surface hover:bg-surface-container transition-colors rounded-xl font-title-md text-sm flex items-center justify-center gap-1.5"
-                    >
-                      <span className="material-symbols-outlined text-lg">add</span> Add
-                    </button>
+                    <Button type="button" variant="outline" onClick={() => addTag(hobbyInput, setHobbyInput, hobbies, setHobbies)} className="h-10 border-[#DED7CC]">
+                      <Plus className="w-4 h-4 mr-1" /> Add
+                    </Button>
                   </div>
-                  <div className="flex flex-wrap gap-2 mt-3">
+                  <div className="flex flex-wrap gap-2">
                     {hobbies.map((tag) => (
-                      <span
-                        key={tag}
-                        className="inline-flex items-center gap-1 bg-primary/5 border border-primary/20 text-primary px-3.5 py-1.5 rounded-full font-label-caps text-xs"
-                      >
+                      <span key={tag} className="inline-flex items-center gap-1.5 bg-[#FAF7F2] border border-[#DED7CC] text-[#26364A] px-3 py-1 rounded-full text-xs font-medium">
                         {tag}
-                        <button type="button" onClick={() => removeHobby(tag)} className="text-primary hover:text-primary-container ml-1">
-                          <span className="material-symbols-outlined text-[14px]">close</span>
+                        <button type="button" onClick={() => setHobbies(hobbies.filter((h) => h !== tag))} className="hover:text-[#B94A48]">
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Languages */}
+                <div className="space-y-2">
+                  <Label className={labelCls}>Languages Spoken</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      value={languageInput}
+                      onChange={(e) => setLanguageInput(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addTag(languageInput, setLanguageInput, languages, setLanguages))}
+                      placeholder="e.g. English, Hindi"
+                      className="h-10 rounded-xl border-[#DED7CC] bg-[#FAF7F2]"
+                    />
+                    <Button type="button" variant="outline" onClick={() => addTag(languageInput, setLanguageInput, languages, setLanguages)} className="h-10 border-[#DED7CC]">
+                      <Plus className="w-4 h-4 mr-1" /> Add
+                    </Button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {languages.map((tag) => (
+                      <span key={tag} className="inline-flex items-center gap-1.5 bg-[#FAF7F2] border border-[#DED7CC] text-[#74706A] px-3 py-1 rounded-full text-xs font-medium">
+                        {tag}
+                        <button type="button" onClick={() => setLanguages(languages.filter((l) => l !== tag))} className="hover:text-[#B94A48]">
+                          <X className="w-3.5 h-3.5" />
                         </button>
                       </span>
                     ))}
@@ -625,186 +643,95 @@ const EditProfile = () => {
                 </div>
 
                 {/* Social Links */}
-                <div className="space-y-4 pt-6 border-t border-outline-variant/10">
-                  <h3 className="font-title-md text-title-md text-on-surface flex items-center gap-2">
-                    <span className="material-symbols-outlined text-primary text-xl">link</span> Social Profiles
+                <div className="space-y-4 pt-4 border-t border-[#DED7CC]">
+                  <h3 className="font-display font-bold text-sm text-[#26364A] flex items-center gap-2">
+                    <Link2 className="w-4 h-4 text-[#C65D3A]" /> Social Profiles
                   </h3>
-                  <div className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <Label htmlFor="linkedin" className="font-title-md text-xs text-on-surface-variant flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-primary text-lg">link</span> LinkedIn URL
-                      </Label>
-                      <Input
-                        id="linkedin"
-                        value={socials.linkedin}
-                        onChange={(e) => setSocials({ ...socials, linkedin: e.target.value })}
-                        className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                        placeholder="https://linkedin.com/in/username"
-                      />
+                      <Label htmlFor="linkedin" className={labelCls}>LinkedIn URL</Label>
+                      <Input id="linkedin" value={socials.linkedin} onChange={(e) => setSocials({ ...socials, linkedin: e.target.value })} className={inputCls} placeholder="https://linkedin.com/in/username" />
                     </div>
                     <div>
-                      <Label htmlFor="instagram" className="font-title-md text-xs text-on-surface-variant flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-primary text-lg">photo_camera</span> Instagram Username
-                      </Label>
-                      <Input
-                        id="instagram"
-                        value={socials.instagram}
-                        onChange={(e) => setSocials({ ...socials, instagram: e.target.value })}
-                        className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                        placeholder="@username"
-                      />
+                      <Label htmlFor="instagram" className={labelCls}>Instagram Username</Label>
+                      <Input id="instagram" value={socials.instagram} onChange={(e) => setSocials({ ...socials, instagram: e.target.value })} className={inputCls} placeholder="@username" />
                     </div>
-                    <div>
-                      <Label htmlFor="portfolio" className="font-title-md text-xs text-on-surface-variant flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-primary text-lg">language</span> Portfolio Website
-                      </Label>
-                      <Input
-                        id="portfolio"
-                        value={socials.portfolio}
-                        onChange={(e) => setSocials({ ...socials, portfolio: e.target.value })}
-                        className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                        placeholder="https://mywebsite.com"
-                      />
+                    <div className="md:col-span-2">
+                      <Label htmlFor="portfolio" className={labelCls}>Portfolio Website</Label>
+                      <div className="relative">
+                        <Globe className="w-4 h-4 text-[#74706A] absolute left-3 top-4" />
+                        <Input id="portfolio" value={socials.portfolio} onChange={(e) => setSocials({ ...socials, portfolio: e.target.value })} className={`${inputCls} pl-9`} placeholder="https://mywebsite.com" />
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex justify-end pt-4">
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="h-12 px-6 bg-primary text-on-primary hover:bg-primary/95 transition-colors rounded-xl font-title-md text-sm flex items-center justify-center gap-2 shadow-sm shadow-primary/10"
-                  >
-                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <span className="material-symbols-outlined text-lg">save</span>} Save Changes
-                  </button>
+                <div className="flex justify-end pt-3">
+                  <Button type="submit" disabled={saving} className="bg-[#C65D3A] hover:bg-[#A94A2D] text-white h-10 px-6 rounded-xl text-xs font-semibold">
+                    {saving ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Save className="w-4 h-4 mr-1.5" />}
+                    Save Changes
+                  </Button>
                 </div>
               </form>
             </div>
           </TabsContent>
 
-          {/* Preferences Content */}
+          {/* Preferences Tab */}
           <TabsContent value="prefs">
-            <div className="bg-surface-container-lowest rounded-3xl p-8 border border-outline-variant/15 shadow-[0_4px_40px_rgba(0,0,0,0.03)] mt-6">
+            <div className="bg-white rounded-2xl p-6 sm:p-8 border border-[#DED7CC] shadow-card mt-4">
               <form onSubmit={handleSavePreferences} className="space-y-6">
-                {/* Accommodation Intent (Student Category) */}
-                <div className="bg-surface-container-high/40 rounded-2xl p-5 border border-outline-variant/15 space-y-3">
+                <div className="bg-[#FAF7F2] rounded-xl p-4 border border-[#DED7CC] space-y-3">
                   <div>
-                    <Label className="font-title-md text-xs text-on-surface-variant font-bold uppercase tracking-wider block">
-                      Accommodation Intent
-                    </Label>
-                    <p className="text-xs text-on-surface-variant/80 mt-0.5">
-                      Select your campus housing category. You can select either or both options.
-                    </p>
+                    <Label className="text-xs font-bold uppercase tracking-wider text-[#26364A] block">Accommodation Intent</Label>
+                    <p className="text-xs text-[#74706A] mt-0.5">Select your campus housing category (you can pick both).</p>
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    {/* Option 1: Roommate Seeker */}
-                    <div
-                      onClick={() => toggleIntent("roommate")}
-                      className={`p-3.5 rounded-xl border transition-all flex items-start gap-3 cursor-pointer select-none ${
-                        accommodationIntent.includes("roommate")
-                          ? "border-primary bg-primary/5 ring-1 ring-primary/20 shadow-xs"
-                          : "border-outline-variant/20 bg-surface-bright hover:bg-surface-container text-on-surface"
-                      }`}
-                    >
-                      <div
-                        className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 mt-0.5 border transition-colors ${
-                          accommodationIntent.includes("roommate")
-                            ? "bg-primary border-primary text-primary-foreground"
-                            : "border-outline-variant bg-surface"
-                        }`}
-                      >
-                        {accommodationIntent.includes("roommate") && (
-                          <span className="material-symbols-outlined text-[13px]">check</span>
-                        )}
-                      </div>
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-bold text-xs text-on-surface">I need a roommate</span>
-                          <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.2 rounded-full bg-primary/10 text-primary">
-                            Roommate Seeker
-                          </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {[
+                      { key: "roommate", title: "I need a roommate", badge: "Roommate Seeker", desc: "Have a room and looking for a roommate." },
+                      { key: "room", title: "I need a room or hostel", badge: "Room / Hostel Seeker", desc: "Looking for a rented room, flat, PG, or hostel." },
+                    ].map((opt) => {
+                      const active = accommodationIntent.includes(opt.key);
+                      return (
+                        <div
+                          key={opt.key}
+                          onClick={() => toggleIntent(opt.key)}
+                          className={`p-3.5 rounded-xl border transition-all flex items-start gap-3 cursor-pointer select-none ${
+                            active ? "border-[#C65D3A] bg-[#C65D3A]/5" : "border-[#DED7CC] bg-white hover:bg-[#FAF7F2]"
+                          }`}
+                        >
+                          <div
+                            className={`w-4 h-4 rounded flex items-center justify-center shrink-0 mt-0.5 border ${
+                              active ? "bg-[#C65D3A] border-[#C65D3A] text-white" : "border-[#DED7CC] bg-white"
+                            }`}
+                          >
+                            {active && <Check className="w-3 h-3" />}
+                          </div>
+                          <div>
+                            <span className="font-bold text-xs text-[#26364A] block">{opt.title}</span>
+                            <p className="text-[11px] text-[#74706A] mt-0.5">{opt.desc}</p>
+                          </div>
                         </div>
-                        <p className="text-[11px] text-on-surface-variant/80 leading-relaxed">
-                          Have a room/accommodation and looking for a roommate to share expenses.
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Option 2: Room / Hostel Seeker */}
-                    <div
-                      onClick={() => toggleIntent("room")}
-                      className={`p-3.5 rounded-xl border transition-all flex items-start gap-3 cursor-pointer select-none ${
-                        accommodationIntent.includes("room")
-                          ? "border-primary bg-primary/5 ring-1 ring-primary/20 shadow-xs"
-                          : "border-outline-variant/20 bg-surface-bright hover:bg-surface-container text-on-surface"
-                      }`}
-                    >
-                      <div
-                        className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 mt-0.5 border transition-colors ${
-                          accommodationIntent.includes("room")
-                            ? "bg-primary border-primary text-primary-foreground"
-                            : "border-outline-variant bg-surface"
-                        }`}
-                      >
-                        {accommodationIntent.includes("room") && (
-                          <span className="material-symbols-outlined text-[13px]">check</span>
-                        )}
-                      </div>
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-bold text-xs text-on-surface">I need a room or hostel</span>
-                          <span className="text-[9px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-secondary text-secondary-foreground">
-                            Room / Hostel Seeker
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-on-surface-variant/80 leading-relaxed">
-                          Looking for accommodation such as a rented room, flat, PG, or hostel.
-                        </p>
-                      </div>
-                    </div>
+                      );
+                    })}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div>
-                    <Label htmlFor="budget" className="font-title-md text-xs text-on-surface-variant">Monthly Budget Range</Label>
-                    <Input
-                      id="budget"
-                      value={prefs.budgetRange}
-                      onChange={(e) => setPrefs({ ...prefs, budgetRange: e.target.value })}
-                      placeholder="e.g. $400 - $600"
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
+                    <Label htmlFor="budget" className={labelCls}>Monthly Budget Range</Label>
+                    <Input id="budget" value={prefs.budgetRange} onChange={(e) => setPrefs({ ...prefs, budgetRange: e.target.value })} placeholder="e.g. ₹5000 - ₹8000" className={inputCls} />
                   </div>
                   <div>
-                    <Label htmlFor="location" className="font-title-md text-xs text-on-surface-variant">Preferred Location</Label>
-                    <Input
-                      id="location"
-                      value={prefs.preferredLocation}
-                      onChange={(e) => setPrefs({ ...prefs, preferredLocation: e.target.value })}
-                      placeholder="e.g. Downtown, Near Campus"
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
+                    <Label htmlFor="location" className={labelCls}>Preferred Location</Label>
+                    <Input id="location" value={prefs.preferredLocation} onChange={(e) => setPrefs({ ...prefs, preferredLocation: e.target.value })} placeholder="e.g. Knowledge Park 3, Near Campus" className={inputCls} />
                   </div>
                   <div>
-                    <Label htmlFor="movein" className="font-title-md text-xs text-on-surface-variant">Target Move-in Date</Label>
-                    <Input
-                      id="movein"
-                      value={prefs.moveInDate}
-                      onChange={(e) => setPrefs({ ...prefs, moveInDate: e.target.value })}
-                      placeholder="e.g. Fall 2026, Aug 1st"
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
+                    <Label htmlFor="movein" className={labelCls}>Target Move-in Date</Label>
+                    <Input id="movein" value={prefs.moveInDate} onChange={(e) => setPrefs({ ...prefs, moveInDate: e.target.value })} placeholder="e.g. Aug 2026" className={inputCls} />
                   </div>
                   <div>
-                    <Label htmlFor="roomType" className="font-title-md text-xs text-on-surface-variant">Preferred Room Type</Label>
-                    <select
-                      id="roomType"
-                      value={prefs.preferredRoomType}
-                      onChange={(e) => setPrefs({ ...prefs, preferredRoomType: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors w-full text-sm font-medium"
-                    >
+                    <Label htmlFor="roomType" className={labelCls}>Preferred Room Type</Label>
+                    <select id="roomType" value={prefs.preferredRoomType} onChange={(e) => setPrefs({ ...prefs, preferredRoomType: e.target.value })} className={inputCls}>
                       <option value="">Any Room Type</option>
                       <option value="Single Private Room">Single Private Room</option>
                       <option value="Shared Double Room">Shared Double Room</option>
@@ -813,13 +740,8 @@ const EditProfile = () => {
                     </select>
                   </div>
                   <div>
-                    <Label htmlFor="roommateGender" className="font-title-md text-xs text-on-surface-variant">Roommate Gender Preference</Label>
-                    <select
-                      id="roommateGender"
-                      value={prefs.preferredRoommateGender}
-                      onChange={(e) => setPrefs({ ...prefs, preferredRoommateGender: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors w-full text-sm font-medium"
-                    >
+                    <Label htmlFor="roommateGender" className={labelCls}>Roommate Gender Preference</Label>
+                    <select id="roommateGender" value={prefs.preferredRoommateGender} onChange={(e) => setPrefs({ ...prefs, preferredRoommateGender: e.target.value })} className={inputCls}>
                       <option value="">No Preference / Any</option>
                       <option value="Same Gender Only">Same Gender Only</option>
                       <option value="Male Only">Male Only</option>
@@ -827,43 +749,27 @@ const EditProfile = () => {
                     </select>
                   </div>
                   <div>
-                    <Label htmlFor="foodPref" className="font-title-md text-xs text-on-surface-variant">Diet / Food Preference</Label>
-                    <select
-                      id="foodPref"
-                      value={prefs.foodPreference}
-                      onChange={(e) => setPrefs({ ...prefs, foodPreference: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors w-full text-sm font-medium"
-                    >
+                    <Label htmlFor="foodPref" className={labelCls}>Diet / Food Preference</Label>
+                    <select id="foodPref" value={prefs.foodPreference} onChange={(e) => setPrefs({ ...prefs, foodPreference: e.target.value })} className={inputCls}>
                       <option value="">No Preference</option>
                       <option value="Vegetarian Only">Vegetarian Only</option>
                       <option value="Vegan Only">Vegan Only</option>
                       <option value="Non-Vegetarian Friendly">Non-Vegetarian Friendly</option>
                       <option value="Halal">Halal</option>
-                      <option value="Kosher">Kosher</option>
                     </select>
                   </div>
                   <div>
-                    <Label htmlFor="cleanliness" className="font-title-md text-xs text-on-surface-variant">Cleanliness Level</Label>
-                    <select
-                      id="cleanliness"
-                      value={prefs.cleanlinessLevel}
-                      onChange={(e) => setPrefs({ ...prefs, cleanlinessLevel: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors w-full text-sm font-medium"
-                    >
+                    <Label htmlFor="cleanliness" className={labelCls}>Cleanliness Level</Label>
+                    <select id="cleanliness" value={prefs.cleanlinessLevel} onChange={(e) => setPrefs({ ...prefs, cleanlinessLevel: e.target.value })} className={inputCls}>
                       <option value="">Select option</option>
-                      <option value="Very Clean">Very Clean</option>
+                      <option value="Clean & Tidy">Clean & Tidy</option>
                       <option value="Moderate">Moderate</option>
                       <option value="Relaxed">Relaxed</option>
                     </select>
                   </div>
                   <div>
-                    <Label htmlFor="sleep" className="font-title-md text-xs text-on-surface-variant">Sleep Schedule</Label>
-                    <select
-                      id="sleep"
-                      value={prefs.sleepSchedule}
-                      onChange={(e) => setPrefs({ ...prefs, sleepSchedule: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors w-full text-sm font-medium"
-                    >
+                    <Label htmlFor="sleep" className={labelCls}>Sleep Schedule</Label>
+                    <select id="sleep" value={prefs.sleepSchedule} onChange={(e) => setPrefs({ ...prefs, sleepSchedule: e.target.value })} className={inputCls}>
                       <option value="">Select option</option>
                       <option value="Early Bird">Early Bird</option>
                       <option value="Night Owl">Night Owl</option>
@@ -871,13 +777,8 @@ const EditProfile = () => {
                     </select>
                   </div>
                   <div>
-                    <Label htmlFor="study" className="font-title-md text-xs text-on-surface-variant">Study Habits</Label>
-                    <select
-                      id="study"
-                      value={prefs.studyHabits}
-                      onChange={(e) => setPrefs({ ...prefs, studyHabits: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors w-full text-sm font-medium"
-                    >
+                    <Label htmlFor="study" className={labelCls}>Study Habits</Label>
+                    <select id="study" value={prefs.studyHabits} onChange={(e) => setPrefs({ ...prefs, studyHabits: e.target.value })} className={inputCls}>
                       <option value="">Select option</option>
                       <option value="Quiet">Quiet</option>
                       <option value="Group Study">Group Study</option>
@@ -885,13 +786,8 @@ const EditProfile = () => {
                     </select>
                   </div>
                   <div>
-                    <Label htmlFor="smoking" className="font-title-md text-xs text-on-surface-variant">Smoking Preference</Label>
-                    <select
-                      id="smoking"
-                      value={prefs.smokingPreference}
-                      onChange={(e) => setPrefs({ ...prefs, smokingPreference: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors w-full text-sm font-medium"
-                    >
+                    <Label htmlFor="smoking" className={labelCls}>Smoking Preference</Label>
+                    <select id="smoking" value={prefs.smokingPreference} onChange={(e) => setPrefs({ ...prefs, smokingPreference: e.target.value })} className={inputCls}>
                       <option value="">Select option</option>
                       <option value="Non-smoker">Non-smoker</option>
                       <option value="Social Smoker">Social Smoker</option>
@@ -899,13 +795,8 @@ const EditProfile = () => {
                     </select>
                   </div>
                   <div>
-                    <Label htmlFor="drinking" className="font-title-md text-xs text-on-surface-variant">Drinking Preference</Label>
-                    <select
-                      id="drinking"
-                      value={prefs.drinkingPreference}
-                      onChange={(e) => setPrefs({ ...prefs, drinkingPreference: e.target.value })}
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors w-full text-sm font-medium"
-                    >
+                    <Label htmlFor="drinking" className={labelCls}>Drinking Preference</Label>
+                    <select id="drinking" value={prefs.drinkingPreference} onChange={(e) => setPrefs({ ...prefs, drinkingPreference: e.target.value })} className={inputCls}>
                       <option value="">Select option</option>
                       <option value="Non-drinker">Non-drinker</option>
                       <option value="Social Drinker">Social Drinker</option>
@@ -913,35 +804,20 @@ const EditProfile = () => {
                     </select>
                   </div>
                   <div>
-                    <Label htmlFor="guests" className="font-title-md text-xs text-on-surface-variant">Guest Policy</Label>
-                    <Input
-                      id="guests"
-                      value={prefs.guestPolicy}
-                      onChange={(e) => setPrefs({ ...prefs, guestPolicy: e.target.value })}
-                      placeholder="e.g. No overnight guests, Weekends only"
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
+                    <Label htmlFor="guests" className={labelCls}>Guest Policy</Label>
+                    <Input id="guests" value={prefs.guestPolicy} onChange={(e) => setPrefs({ ...prefs, guestPolicy: e.target.value })} placeholder="e.g. Weekends only" className={inputCls} />
                   </div>
                   <div>
-                    <Label htmlFor="pets" className="font-title-md text-xs text-on-surface-variant">Pets Preference</Label>
-                    <Input
-                      id="pets"
-                      value={prefs.petsPreference}
-                      onChange={(e) => setPrefs({ ...prefs, petsPreference: e.target.value })}
-                      placeholder="e.g. Cats okay, No dogs"
-                      className="mt-1.5 h-12 px-4 rounded-xl border border-outline-variant/30 bg-surface-bright focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
+                    <Label htmlFor="pets" className={labelCls}>Pets Preference</Label>
+                    <Input id="pets" value={prefs.petsPreference} onChange={(e) => setPrefs({ ...prefs, petsPreference: e.target.value })} placeholder="e.g. No pets" className={inputCls} />
                   </div>
                 </div>
 
-                <div className="flex justify-end pt-4">
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="h-12 px-6 bg-primary text-on-primary hover:bg-primary/95 transition-colors rounded-xl font-title-md text-sm flex items-center justify-center gap-2 shadow-sm shadow-primary/10"
-                  >
-                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <span className="material-symbols-outlined text-lg">save</span>} Save Preferences
-                  </button>
+                <div className="flex justify-end pt-3">
+                  <Button type="submit" disabled={saving} className="bg-[#C65D3A] hover:bg-[#A94A2D] text-white h-10 px-6 rounded-xl text-xs font-semibold">
+                    {saving ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Save className="w-4 h-4 mr-1.5" />}
+                    Save Preferences
+                  </Button>
                 </div>
               </form>
             </div>

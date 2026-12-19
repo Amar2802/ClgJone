@@ -7,6 +7,8 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
 import { useToast } from "@/hooks/useToast";
+import { useQueryClient } from "@tanstack/react-query";
+import { QUERY_KEYS } from "@/hooks/useAppData";
 import {
   ArrowLeft,
   Loader2,
@@ -22,6 +24,7 @@ const PrivacySettings = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user, updateUser } = useAuth();
+  const queryClient = useQueryClient();
 
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState({
@@ -55,6 +58,7 @@ const PrivacySettings = () => {
     try {
       const res = await api.put("/api/profile/privacy", settings);
       updateUser(res.user);
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.users });
       toast({
         title: "Privacy settings updated!",
         description: "Your visibility and sharing preferences have been saved.",

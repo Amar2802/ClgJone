@@ -67,6 +67,7 @@ const App = () => <ErrorBoundary>
                       <Route path="/communities" element={<Communities />} />
                       <Route path="/chat" element={<Chat />} />
                       <Route path="/profile" element={<Profile />} />
+                      <Route path="/profile/:id" element={<Profile />} />
                       <Route path="/edit-profile" element={<EditProfile />} />
                       <Route path="/account-settings" element={<AccountSettings />} />
                       <Route path="/privacy-settings" element={<PrivacySettings />} />

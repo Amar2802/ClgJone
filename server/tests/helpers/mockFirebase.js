@@ -169,7 +169,8 @@ export function installFirebaseTestMocks(mockDb, tokenMap = {}) {
     auth: {
       verifyIdToken: async (token) => {
         if (!tokenMap[token]) {
-          throw new Error("Invalid mock Firebase ID token");
+          // same shape as a real Firebase Admin error
+          throw Object.assign(new Error("Invalid mock Firebase ID token"), { code: "auth/argument-error" });
         }
         return tokenMap[token];
       },

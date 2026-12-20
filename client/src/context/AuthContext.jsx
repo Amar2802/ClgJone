@@ -51,7 +51,7 @@ export const AuthProvider = ({ children }) => {
     }
   });
 
-  const syncUserFromToken = useCallback(async (token) => {
+  const syncUserFromToken = useCallback(async (token, retried = false) => {
     if (!token || isTokenExpired(token)) {
       if (token) {
         localStorage.removeItem("token");
@@ -78,7 +78,22 @@ export const AuthProvider = ({ children }) => {
       console.error("Failed to fetch current user:", error);
 
       if (localStorage.getItem("token") === token) {
-        if (error.status === 401 || error.status === 403) {
+        if (error.status === 401 && !retried && auth?.currentUser) {
+          // Firebase still has the user signed in: get a brand-new pass and try once more
+          // before deciding the login is really gone.
+          try {
+            const fresh = await auth.currentUser.getIdToken(true);
+            localStorage.setItem("token", fresh);
+            return await syncUserFromToken(fresh, true);
+          } catch {
+            // Could not renew (offline?) - keep the saved session instead of logging out
+            const cached = localStorage.getItem("user");
+            if (cached) {
+              try { setUser(JSON.parse(cached)); } catch { /* ignore */ }
+            }
+            return null;
+          }
+        } else if (error.status === 401 || error.status === 403) {
           localStorage.removeItem("token");
           localStorage.removeItem("user");
           setUser(null);
@@ -179,7 +194,9 @@ export const AuthProvider = ({ children }) => {
             return;
           }
         } catch {
-          // Fall through to sign out
+          // Renewing failed (usually no internet). Firebase still has the user
+          // signed in, so keep them logged in rather than wiping the session.
+          return;
         }
       }
       localStorage.removeItem("token");

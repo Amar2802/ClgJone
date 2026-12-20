@@ -28,7 +28,7 @@ npm test                 # Jest (37 tests)
 | `POST /api/ai/chat` | yes | Flux AI (Gemini + tools), 15 requests / 5 min |
 | `GET /api/colleges?q=&state=&limit=` | no | search 55,773 AISHE colleges & universities (`data/colleges.json`, Open Government Licence – India) |
 | `GET /api/colleges/states`, `GET /api/colleges/state-of?names=a|b` | no | state list; state of a city/college |
-| `/api/stats` | yes | dashboard counts |
+| `GET /api/stats` | no | platform counts for the landing page |
 
 ## Structure
 

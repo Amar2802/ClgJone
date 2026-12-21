@@ -41,7 +41,6 @@ export const protect = async (req, res, next) => {
 
   try {
     const uid = decoded.uid;
-
     const db = getFirestoreDb();
     const userDoc = await db.collection("users").doc(uid).get();
 

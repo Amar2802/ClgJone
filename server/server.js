@@ -26,12 +26,14 @@ if (process.env.NODE_ENV !== "test") {
 }
 
 const app = express();
+app.set("trust proxy", 1);
 const server = http.createServer(app);
 
 app.use(helmet());
 
 const rawOrigins = [
   process.env.CLIENT_URL,
+  "https://clgjone-web.vercel.app",
   "https://clgjone-client.vercel.app",
   "http://localhost:3000",
   "http://localhost:5173",
@@ -65,7 +67,7 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: "25mb" }));
+app.use(express.json({ limit: "2mb" }));
 
 const io = new Server(server, {
   pingTimeout: 60000,
@@ -147,34 +149,36 @@ io.on("connection", (socket) => {
   });
 
   socket.on("typing", (data = {}) => {
+    if (!authenticatedUid || !data || typeof data !== "object") return;
     const { receiverId, roomId } = data;
-    if (receiverId) {
-      io.to(String(receiverId)).emit("typing", {
+    if (typeof receiverId === "string" && receiverId.trim()) {
+      io.to(receiverId.trim()).emit("typing", {
         senderId: authenticatedUid,
-        receiverId,
+        receiverId: receiverId.trim(),
         isTyping: true,
       });
-    } else if (roomId) {
-      socket.to(`community:${roomId}`).emit("typing", {
+    } else if (typeof roomId === "string" && roomId.trim()) {
+      socket.to(`community:${roomId.trim()}`).emit("typing", {
         senderId: authenticatedUid,
-        roomId,
+        roomId: roomId.trim(),
         isTyping: true,
       });
     }
   });
 
   socket.on("stop_typing", (data = {}) => {
+    if (!authenticatedUid || !data || typeof data !== "object") return;
     const { receiverId, roomId } = data;
-    if (receiverId) {
-      io.to(String(receiverId)).emit("stop_typing", {
+    if (typeof receiverId === "string" && receiverId.trim()) {
+      io.to(receiverId.trim()).emit("stop_typing", {
         senderId: authenticatedUid,
-        receiverId,
+        receiverId: receiverId.trim(),
         isTyping: false,
       });
-    } else if (roomId) {
-      socket.to(`community:${roomId}`).emit("stop_typing", {
+    } else if (typeof roomId === "string" && roomId.trim()) {
+      socket.to(`community:${roomId.trim()}`).emit("stop_typing", {
         senderId: authenticatedUid,
-        roomId,
+        roomId: roomId.trim(),
         isTyping: false,
       });
     }

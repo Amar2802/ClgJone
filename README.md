@@ -1,4 +1,4 @@
-# ClgJone
+# ClgJone: Student Networking and Academic Collaboration Platform
 
 A full-stack campus lifestyle platform connecting college students with compatible roommates, verified peer communities, campus events, and an AI campus companion.
 

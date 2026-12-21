@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { signInWithPopup, signInWithRedirect } from "firebase/auth";
-import { auth, googleProvider, isFirebaseConfigured } from "@/config/firebase";
+import { auth, googleProvider, isFirebaseConfigured, persistenceReady } from "@/config/firebase";
 import { Button } from "@/components/ui/button";
 
 const GOOGLE_ERROR_MESSAGES = {
@@ -32,6 +32,7 @@ export const GoogleAuthButton = ({
 
     setLoading(true);
     try {
+      await persistenceReady;
       const result = await signInWithPopup(auth, googleProvider);
       const idToken = await result.user.getIdToken();
       if (onSuccess) {
